@@ -256,7 +256,7 @@ static const int NCTX = 21;
 static const int NPARAM = 7;
 static const int NOLS = 6;
 static const int NRAW = 13;
-static const int NLOCAL = 24;  // distributions scaled by each predictor's own nearby errors
+static const int NLOCAL = 32;  // distributions scaled by each predictor's own nearby errors
 static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
@@ -768,8 +768,45 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     const float list[NLOCAL] = {ols_p[0], ols_p[1], ols_p[2], ols_p[3], raw[10], raw[3], raw[idx > 0 ? 9 : 6], 0.f,
                                                 (float)(2 * N - NN), (float)(2 * W - WW), (float)(N + NE - NNE), (float)(W + NE - N),
                                                 (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7,
-                                                ols_p[4], ols_p[5], (float)W, (float)N, (W + N) * 0.5f, raw[7], raw[8], (float)(2 * NE - m.at(x + 2, y - 2, pl))};
+                                                ols_p[4], ols_p[5], (float)W, (float)N, (W + N) * 0.5f, raw[7], raw[8], (float)(2 * NE - m.at(x + 2, y - 2, pl)),
+                                                0, 0, 0, 0, 0, 0, 0, 0};
                     std::copy(list, list + NLOCAL, cand);
+                    float* g4 = cand + 24;
+                    if (idx > 0) {
+                        // Fit this plane as a * other + b over the six nearest pixels, then apply it here.
+                        static const int NB[6][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2}};
+                        auto slope = [&](int q) {
+                            float sx = 0, sy = 0, sxx = 0, sxy = 0;
+                            for (auto& o : NB) {
+                                float a = m.at(x + o[0], y + o[1], q), b = m.at(x + o[0], y + o[1], pl);
+                                sx += a; sy += b; sxx += a * a; sxy += a * b;
+                            }
+                            float mx = sx / 6, my = sy / 6;
+                            float var = sxx / 6 - mx * mx, cov = sxy / 6 - mx * my;
+                            float k = std::max(-1.f, std::min(3.f, (cov + 2.f) / (var + 2.f)));
+                            return my + k * (m.at(x, y, q) - mx);
+                        };
+                        int g = order[0], q = order[idx - 1];
+                        int Cg = m.at(x, y, g), Cq = m.at(x, y, q);
+                        g4[0] = slope(g);
+                        g4[1] = slope(q);
+                        g4[2] = (float)(Cg + NW - m.at(x - 1, y - 1, g));
+                        g4[3] = (float)(Cg + NN - m.at(x, y - 2, g));
+                        g4[4] = (float)(Cg + ((W - m.at(x - 1, y, g)) + (N - m.at(x, y - 1, g)) + (NE - m.at(x + 1, y - 1, g)) + (NW - m.at(x - 1, y - 1, g))) * 0.25f);
+                        g4[5] = (float)(Cq + ((W - m.at(x - 1, y, q)) + (N - m.at(x, y - 1, q)) + (NE - m.at(x + 1, y - 1, q)) + (NW - m.at(x - 1, y - 1, q))) * 0.25f);
+                        g4[6] = (float)(Cg + (W + N) / 2 - (m.at(x - 1, y, g) + m.at(x, y - 1, g)) / 2);
+                        g4[7] = (float)(Cq + WW - m.at(x - 2, y, q));
+                    } else {
+                        int NNE2 = m.at(x + 1, y - 2, pl), NWW = m.at(x - 2, y - 1, pl);
+                        g4[0] = (N + NE) * 0.5f;
+                        g4[1] = (W + NW) * 0.5f;
+                        g4[2] = (float)std::max(std::min(N, W), std::min(std::max(N, W), NE));
+                        g4[3] = (float)(W + NE - NNE2 + N - NN) * 0.5f;
+                        g4[4] = (float)(N + W - NWW + NE - NNE2) * 0.5f;
+                        g4[5] = (2.f * (W + N) - (NW + NE) + (WW + NN) * 0.f) * 0.5f;
+                        g4[6] = (3.f * N - 3.f * NN + m.at(x, y - 3, pl));
+                        g4[7] = (3.f * W - 3.f * WW + m.at(x - 3, y, pl));
+                    }
                     // Stacked least squares, and a blend weighted by each candidate's nearby errors.
                     double* sx = m.stack.x.data();
                     float gsum = 0, gw = 0;
