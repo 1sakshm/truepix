@@ -26,6 +26,10 @@
 #endif
 #include <vector>
 
+#ifndef TRUEPIX_NO_PRIOR
+#include "truepix-prior.h"
+#endif
+
 #if !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0
 #error "Truepix needs strict float evaluation: on 32-bit x86 build with -msse2 -mfpmath=sse"
 #endif
@@ -488,6 +492,23 @@ struct Model {
         mix[7].init(NINPUT, 32 * 256, 2.f / NINPUT);
         for (int i = 8; i < NMIX; i++) mix[i].init(NINPUT, 32 * 256, 2.f / NINPUT);
         final_mix.init(NMIX, NODES, 0.2f * 6 / NMIX);
+#ifndef TRUEPIX_NO_PRIOR
+        // Start the mixers from weights learned on photos, rather than from scratch. Alpha planes
+        // have no table. Every mixer's weight sets for a decision type start from the dense one's.
+        if ((c <= 2 && plane == 0) || (c >= 3 && plane < 3)) {
+            static_assert(PRIOR_SIZE == NODES * NINPUT + NODES * NMIX, "truepix-prior.h is stale: run benchmarks/make_prior.py");
+            const int16_t* table = PRIOR[c >= 3 ? plane : 0];
+            const float unit = 1.f / PRIOR_SCALE;
+            for (int i = 0; i < NMIX; i++) {
+                int per = mix[i].selectors / (i == 0 ? NODES : 32);
+                for (int sel = 0; sel < mix[i].selectors; sel++) {
+                    const int16_t* row = table + (size_t)(i == 0 ? sel : sel / per) * NINPUT;
+                    for (int k = 0; k < NINPUT; k++) mix[i].w[(size_t)sel * NINPUT + k] = row[k] * unit;
+                }
+            }
+            for (int k = 0; k < NODES * NMIX; k++) final_mix.w[k] = table[NODES * NINPUT + k] * unit;
+        }
+#endif
         bias_sum.assign(4 << 12, 0.f);
         bias_count.assign(4 << 12, 0.f);
         apm[0].init(NODES * 16);
@@ -660,7 +681,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     bit = coder.code<ENC>(bit, p16);
     if (ENC) m.cost[m.cost_plane][m.cost_phase] -= std::log2((bit ? p16 : 65536 - p16) / 65536.0);
 
-    for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, m.mix[i].rate(0.001f, 0.02f));
+    for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, m.mix[i].rate(0.001f, 0.004f));
     m.final_mix.update(m.second, bit, 0.00025f);
     m.apm[0].update(bit, 0.01f);
     m.apm[1].update(bit, 0.01f);
@@ -1313,6 +1334,13 @@ static std::vector<u8> encode_mode(const Image& im, int mode, std::vector<signed
         Coder coder;
         coder.out = &streams[idx];
         run_plane<true>(*m, coder, &im, order, idx);
+        if (const char* dump = getenv("TRUEPIX_DUMP")) {  // for benchmarks/make_prior.py: save the dense mixers' weights
+            std::string path = std::string(dump) + "." + std::to_string(im.c) + "." + std::to_string(idx);
+            FILE* f = fopen(path.c_str(), "wb");
+            fwrite(m->mix[0].w.data(), sizeof(float), m->mix[0].w.size(), f);
+            fwrite(m->final_mix.w.data(), sizeof(float), m->final_mix.w.size(), f);
+            fclose(f);
+        }
         if (idx == 0 && mode >= 1) code_deltas<true>(coder, *delta, im.w, im.h);
         coder.flush();
         models[idx] = m;
