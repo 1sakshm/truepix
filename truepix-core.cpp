@@ -269,7 +269,16 @@ struct Mixer {
     std::vector<float> w;
     float* cur = nullptr;
     float dot = 0, pr = 0.5f;
-    void init(int n, int s, float start) { inputs = n; selectors = s; w.assign(n * s, start); }
+    std::vector<int> seen;  // updates per weight set, for a learning rate that decays per set
+    int cur_sel = 0;
+    void init(int n, int s, float start) { inputs = n; selectors = s; w.assign(n * s, start); seen.assign(s, 0); }
+    // Learning rate for the current weight set: high while it is new, settling to the floor.
+    float rate(float floor_lr, float boost) {
+        int& n = seen[cur_sel];
+        float r = floor_lr + boost * 64.f / (64.f + (float)n);
+        if (n < 1 << 30) n++;
+        return r;
+    }
     float mix(const float* x, int sel) {
         const float result = weigh(x, sel);
         pr = squash(dot);
@@ -277,6 +286,7 @@ struct Mixer {
     }
     float weigh(const float* x, int sel) {
         cur = &w[sel * inputs];
+        cur_sel = sel;
         float lane[8] = {0, 0, 0, 0, 0, 0, 0, 0};
         const int n = inputs, whole = n & ~7;
         const float* c = cur;
@@ -633,8 +643,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     bit = coder.code<ENC>(bit, p16);
     if (ENC) m.cost[m.cost_plane][m.cost_phase] -= std::log2((bit ? p16 : 65536 - p16) / 65536.0);
 
-    float lr = (float)(0.001 + 0.02 * m.lr_scale);
-    for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, lr);
+    for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, m.mix[i].rate(0.001f, 0.02f));
     m.final_mix.update(m.second, bit, 0.00025f);
     m.apm[0].update(bit, 0.02f);
     m.apm[1].update(bit, 0.02f);
