@@ -383,7 +383,7 @@ struct Model {
     std::vector<std::vector<int>> reach[NOLS];  // byte offsets of the regressors from the current pixel
     std::vector<Counter> tables[NCTX];
     OLS stack;  // least squares over all the candidate predictions
-    static const int NMIX = 9;
+    static const int NMIX = 13;
     Mixer mix[NMIX], final_mix;
     APM apm[2];
     float blend[4][8][NRAW];
@@ -393,7 +393,7 @@ struct Model {
     float& lerr_at(int x, int y, int i) { return lerr[((size_t)((y + 3) % 3) * (w + 2 * PAD) + x + PAD) * NLOCAL + i]; }
     float inputs[NINPUT];
     float second[NMIX];
-    int texture_ctx = 0, best_ctx = 0, bright_ctx = 0, errwn_ctx = 0, dir_ctx = 0;
+    int texture_ctx = 0, best_ctx = 0, bright_ctx = 0, errwn_ctx = 0, dir_ctx = 0, pos_ctx = 0, errd_ctx = 0, spread_ctx = 0, prev_ctx = 0;
     std::vector<float> bias_sum, bias_count;
     u32 ctx[NCTX];
     Counter* active[NCTX];
@@ -459,7 +459,7 @@ struct Model {
         mix[5].init(NINPUT, 32 * NLOCAL * 16, 2.f / NINPUT);
         mix[6].init(NINPUT, 32 * 256, 2.f / NINPUT);
         mix[7].init(NINPUT, 32 * 256, 2.f / NINPUT);
-        mix[8].init(NINPUT, 32 * 256, 2.f / NINPUT);
+        for (int i = 8; i < NMIX; i++) mix[i].init(NINPUT, 32 * 256, 2.f / NINPUT);
         final_mix.init(NMIX, NODES, 0.2f * 6 / NMIX);
         bias_sum.assign(4 << 12, 0.f);
         bias_count.assign(4 << 12, 0.f);
@@ -608,6 +608,10 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     m.second[6] = m.mix[6].weigh(in, nc * 256 + m.bright_ctx);
     m.second[7] = m.mix[7].weigh(in, nc * 256 + m.errwn_ctx);
     m.second[8] = m.mix[8].weigh(in, nc * 256 + m.dir_ctx);
+    m.second[9] = m.mix[9].weigh(in, nc * 256 + m.pos_ctx);
+    m.second[10] = m.mix[10].weigh(in, nc * 256 + m.errd_ctx);
+    m.second[11] = m.mix[11].weigh(in, nc * 256 + m.spread_ctx);
+    m.second[12] = m.mix[12].weigh(in, nc * 256 + m.prev_ctx);
 #ifdef __AVX2__
     {
         alignas(16) float squashed[4];
@@ -838,6 +842,8 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     int vert = std::abs(W - NW) + std::abs(N - NN) + std::abs(NE - NNE);
                     m.dir_ctx = (quant_signed(horiz - vert) & 15) * 16 + quant_log(horiz + vert);
                 }
+                m.pos_ctx = (x & 7) * 32 + (y & 7) * 4 + std::min(3, energy / 4);
+                m.errd_ctx = quant_log((int)(m.lerr_at(x + 1, y - 1, 7) * 2.f)) * 16 + quant_log((int)(m.lerr_at(x - 1, y - 1, 7) * 2.f));
                 int spread = 0, lowest = 1000, highest = -1000;
                 for (int k = 0; k < NOLS; k++) {
                     int v = round_float(ols_p[k]) - P;
@@ -847,6 +853,8 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 spread = highest - lowest;
                 m.ctx[12] = hash32(pmix + 13, quant_signed(W - NW) * 256 + quant_signed(N - NW) * 16 + quant_signed(NE - N));
                 m.ctx[13] = hash32(pmix + 14, quant_log(spread) * 256 + quant_signed(lowest) * 16 + quant_signed(highest));
+                m.spread_ctx = quant_log(spread) * 16 + energy;
+                m.prev_ctx = quant_signed(prev_e) * 16 + energy;
                 m.ctx[14] = hash32(pmix + 15, quant_signed(e_w) * 256 + quant_signed(e_n) * 16 + quant_signed(e_ne));
                 m.ctx[15] = hash32(pmix + 16, quant_signed(WW - 2 * W + P) * 256 + quant_signed(NN - 2 * N + P) * 16 + energy);
                 m.ctx[16] = hash32(pmix + 17, quant_signed(W + NE - N - P) * 256 + quant_signed(N + NW - W - P) * 16 + quant_signed(N + NE - NNE - P));
