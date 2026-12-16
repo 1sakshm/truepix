@@ -620,7 +620,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     bit = coder.code<ENC>(bit, p16);
     if (ENC) m.cost[m.cost_plane][m.cost_phase] -= std::log2((bit ? p16 : 65536 - p16) / 65536.0);
 
-    float lr = (float)(0.0015 + 0.02 * m.lr_scale);
+    float lr = (float)(0.001 + 0.02 * m.lr_scale);
     for (int i = 0; i < 6; i++) m.mix[i].update(in, bit, lr);
     m.final_mix.update(m.second, bit, 0.001f);
     m.apm[0].update(bit, 0.02f);
