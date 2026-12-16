@@ -255,7 +255,7 @@ struct Counter {
 static const int NCTX = 21;
 static const int NPARAM = 7;
 static const int NOLS = 6;
-static const int NRAW = 11;
+static const int NRAW = 13;
 static const int NLOCAL = 24;  // distributions scaled by each predictor's own nearby errors
 static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1;
 static const int NODES = 80;
@@ -382,6 +382,7 @@ struct Model {
     std::vector<std::vector<int>> planes[NOLS];
     std::vector<std::vector<int>> reach[NOLS];  // byte offsets of the regressors from the current pixel
     std::vector<Counter> tables[NCTX];
+    OLS stack;  // least squares over all the candidate predictions
     Mixer mix[6], final_mix;
     APM apm[2];
     float blend[4][8][NRAW];
@@ -448,6 +449,7 @@ struct Model {
         }
         for (auto& t : tables) t.assign(1 << TABLE_BITS, Counter());
         lerr.assign((size_t)3 * (w + 2 * PAD) * NLOCAL, 4.f);
+        stack.init(NLOCAL - 1, 0.9995, 8);
         mix[0].init(NINPUT, NODES, 2.f / NINPUT);
         mix[1].init(NINPUT, 32 * 16, 2.f / NINPUT);
         mix[2].init(NINPUT, 32 * 4 * 8, 2.f / NINPUT);
@@ -729,6 +731,40 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 int energy = quant_log(active);
                 int e8 = energy / 2;
 
+                // Every candidate prediction; slot 7 is the blend itself, filled in below.
+                float cand[NLOCAL];
+                {
+                    int NNW = m.at(x - 1, y - 2, pl), NEE = m.at(x + 2, y - 1, pl);
+                    float extra6, extra7;
+                    if (idx > 0) {
+                        int q = order[idx - 1];
+                        int C0 = m.at(x, y, q), W0 = m.at(x - 1, y, q), N0 = m.at(x, y - 1, q), NE0 = m.at(x + 1, y - 1, q);
+                        extra6 = (float)(C0 + NE - NE0);
+                        extra7 = C0 + ((W - W0) + (N - N0)) * 0.5f;
+                    } else {
+                        extra6 = (W + N + NE + NW) * 0.25f;
+                        extra7 = (float)(NW + N - NNW);
+                    }
+                    const float list[NLOCAL] = {ols_p[0], ols_p[1], ols_p[2], ols_p[3], raw[10], raw[3], raw[idx > 0 ? 9 : 6], 0.f,
+                                                (float)(2 * N - NN), (float)(2 * W - WW), (float)(N + NE - NNE), (float)(W + NE - N),
+                                                (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7,
+                                                ols_p[4], ols_p[5], (float)W, (float)N, (W + N) * 0.5f, raw[7], raw[8], (float)(2 * NE - m.at(x + 2, y - 2, pl))};
+                    std::copy(list, list + NLOCAL, cand);
+                    // Stacked least squares, and a blend weighted by each candidate's nearby errors.
+                    double* sx = m.stack.x.data();
+                    float gsum = 0, gw = 0;
+                    for (int i = 0, j = 0; i < NLOCAL; i++) {
+                        if (i == 7) continue;
+                        sx[j++] = cand[i] - base;
+                        float e = (2 * m.lerr_at(x - 1, y, i) + 2 * m.lerr_at(x, y - 1, i) + m.lerr_at(x - 1, y - 1, i) +
+                                   m.lerr_at(x + 1, y - 1, i) + m.lerr_at(x - 2, y, i) + m.lerr_at(x, y - 2, i)) * 0.125f;
+                        float wt = 1.f / (e * e + 0.25f);
+                        gsum += wt * cand[i];
+                        gw += wt;
+                    }
+                    raw[11] = std::max(-32.f, std::min(287.f, (float)(m.stack.predict() + base)));
+                    raw[12] = gsum / gw;
+                }
                 float* bw = m.blend[idx][e8];
                 float blended = (float)base, norm = 1.f;
                 float d[NRAW];
@@ -752,21 +788,9 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 for (int i = 0; i < NPARAM; i++) par.s[i] = std::max(0.15f, scale[i] * 0.72f);
                 Params loc[NLOCAL / 8];
                 {
-                    int NNW = m.at(x - 1, y - 2, pl), NEE = m.at(x + 2, y - 1, pl);
-                    float extra6, extra7;
-                    if (idx > 0) {
-                        int q = order[idx - 1];
-                        int C0 = m.at(x, y, q), W0 = m.at(x - 1, y, q), N0 = m.at(x, y - 1, q), NE0 = m.at(x + 1, y - 1, q);
-                        extra6 = (float)(C0 + NE - NE0);
-                        extra7 = C0 + ((W - W0) + (N - N0)) * 0.5f;
-                    } else {
-                        extra6 = (W + N + NE + NW) * 0.25f;
-                        extra7 = (float)(NW + N - NNW);
-                    }
-                    const float mus[NLOCAL] = {ols_p[0], ols_p[1], ols_p[2], ols_p[3], raw[10], raw[3], raw[idx > 0 ? 9 : 6], blended,
-                                               (float)(2 * N - NN), (float)(2 * W - WW), (float)(N + NE - NNE), (float)(W + NE - N),
-                                               (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7,
-                                               ols_p[4], ols_p[5], (float)W, (float)N, (W + N) * 0.5f, raw[7], raw[8], (float)(2 * NE - m.at(x + 2, y - 2, pl))};
+                    float mus[NLOCAL];
+                    std::copy(cand, cand + NLOCAL, mus);
+                    mus[7] = blended;
                     float best_e = 0;
                     int best_i = 0;
                     for (int i = 0; i < NLOCAL; i++) {
@@ -872,6 +896,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
 
                 m.at(x, y, pl) = (u8)value;
                 m.err(x, y, pl) = (short)(value - P);
+                m.stack.update(value - base);
                 for (int k = 0; k < NOLS; k++) {
                     m.ols[k][slot[k]].update(value - base);
                     m.cv->perr[k][m.index(x, y, pl)] = std::abs((float)value - ols_p[k]);
