@@ -403,6 +403,7 @@ struct Model {
     float blend[4][8][NRAW];
     float mae[4][16][NPARAM];
     const struct Params* local = nullptr;  // NLOCAL / 8 of them
+    float lscale[NLOCAL];  // learned width factor for each local distribution
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
     float& lerr_at(int x, int y, int i) { return lerr[((size_t)((y + 3) % 3) * (w + 2 * PAD) + x + PAD) * NLOCAL + i]; }
     float inputs[NINPUT];
@@ -464,6 +465,7 @@ struct Model {
         }
         for (auto& t : tables) t.assign(1 << TABLE_BITS, Counter());
         lerr.assign((size_t)3 * (w + 2 * PAD) * NLOCAL, 4.f);
+        for (auto& v : lscale) v = 0.6f;
         stack.init(NLOCAL - 1, 0.9995, 8);
         for (auto& o : diff) o.init(NDIFF, 0.999, 8);
         fast[0].init(6, 0.993, 2); fast[1].init(6, 0.993, 2); fast[2].init(12, 0.99, 2);
@@ -903,6 +905,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 float* scale = m.mae[idx][energy];
                 for (int i = 0; i < NPARAM; i++) par.s[i] = std::max(0.15f, scale[i] * 0.72f);
                 Params loc[NLOCAL / 8];
+                float es[NLOCAL];
                 {
                     float mus[NLOCAL];
                     std::copy(cand, cand + NLOCAL, mus);
@@ -913,7 +916,8 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         float e = (2 * m.lerr_at(x - 1, y, i) + 2 * m.lerr_at(x, y - 1, i) + m.lerr_at(x - 1, y - 1, i) +
                                    m.lerr_at(x + 1, y - 1, i) + m.lerr_at(x - 2, y, i) + m.lerr_at(x, y - 2, i)) * 0.125f;
                         loc[i / 8].mu[i % 8] = mus[i];
-                        loc[i / 8].s[i % 8] = 0.6f * e + 0.25f;
+                        loc[i / 8].s[i % 8] = m.lscale[i] * e + 0.25f;
+                        es[i] = e;
                         if (i == 0 || e < best_e) { best_e = e; best_i = i; }
                     }
                     m.best_ctx = best_i * 16 + quant_log((int)(best_e * 4.f));
@@ -1044,7 +1048,13 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 float gain = 0.002f * e / norm * 8.f;
                 for (int i = 0; i < NRAW; i++) bw[i] += gain * d[i];
                 for (int i = 0; i < NPARAM; i++) scale[i] += (std::abs((float)value - par.mu[i]) - scale[i]) * 0.008f;
-                for (int i = 0; i < NLOCAL; i++) m.lerr_at(x, y, i) = std::abs((float)value - loc[i / 8].mu[i % 8]);
+                for (int i = 0; i < NLOCAL; i++) {
+                    // A logistic with scale s has mean absolute deviation 1.386 s: steer each factor towards that.
+                    float dev = std::abs((float)value - loc[i / 8].mu[i % 8]);
+                    float target = (dev / 1.386f - 0.25f) / (es[i] + 0.5f);
+                    m.lscale[i] += (std::max(0.1f, std::min(2.f, target)) - m.lscale[i]) * 0.0005f;
+                    m.lerr_at(x, y, i) = dev;
+                }
                 done++;
 #ifdef TRUEPIX_WASM
                 if ((done & 0x3fff) == 0) tp_tick(0x4000);
