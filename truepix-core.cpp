@@ -1094,7 +1094,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 m.bias_sum[bias_slot] += e;
                 m.bias_count[bias_slot] += 1;
                 if (m.bias_count[bias_slot] > 255) { m.bias_sum[bias_slot] *= 0.5f; m.bias_count[bias_slot] *= 0.5f; }
-                float gain = 0.002f * e / norm * 8.f;
+                float gain = 0.001f * e / norm * 8.f;
                 for (int i = 0; i < NRAW; i++) bw[i] += gain * d[i];
                 for (int i = 0; i < NPARAM; i++) scale[i] += (std::abs((float)value - par.mu[i]) - scale[i]) * 0.008f;
                 for (int i = 0; i < NLOCAL; i++) {
