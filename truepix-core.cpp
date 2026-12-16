@@ -890,20 +890,26 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         for (int i = 0; i < 12; i++) fx[i] = m.at(x + SN[i][0], y + SN[i][1], pl) - base;
                         g5[0] = std::max(-32.f, std::min(287.f, (float)(base + m.fast[2].predict())));
                         // Directional neighbourhoods, after paq8px's grey model (rows above 4 are out of reach).
-                        float* g6 = cand + 40;
                         for (int t = 0; t < 4; t++) {
                             const int (*D)[2] = DIRS[t];
                             double* dx = m.dir[t].x.data();
-                            double* ex = m.dir2[t].x.data();
-                            for (int i = 0; i < m.dir[t].n; i++) dx[i] = ex[i] = m.at(x + D[i][0], y + D[i][1], pl) - base;
-                            ex[m.dir[t].n] = 0;
+                            for (int i = 0; i < m.dir[t].n; i++) dx[i] = m.at(x + D[i][0], y + D[i][1], pl) - base;
                             g5[1 + t] = std::max(-32.f, std::min(287.f, (float)(base + m.dir[t].predict())));
-                            g6[t] = std::max(-32.f, std::min(287.f, (float)(base + m.dir2[t].predict())));
                         }
-                        g6[4] = (g5[1] + g5[2] + g5[3] + g5[4]) * 0.25f;
-                        g6[5] = (g6[0] + g6[1] + g6[2] + g6[3]) * 0.25f;
-                        g6[6] = (g5[1] + g5[4]) * 0.5f;
-                        g6[7] = (g5[2] + g5[3]) * 0.5f;
+                        // Polynomial trends that paq8px's grey model rates very strong.
+                        float* g6 = cand + 40;
+                        auto px = [&](int dx, int dy) { return (int)m.at(x + dx, y + dy, pl); };
+                        int NNN = px(0, -3), NEE = px(2, -1), NNEE = px(2, -2), NNNEE = px(2, -3), NNNE = px(1, -3);
+                        int NEEE = px(3, -1), NNEEE = px(3, -2), NNNEEE = px(3, -3), WWW = px(-3, 0);
+                        int lo4 = std::min(std::min(N, W), std::min(NE, NW)), hi4 = std::max(std::max(N, W), std::max(NE, NW));
+                        g6[0] = (float)(N + W - NW);
+                        g6[1] = (float)(W + NW - NWW);
+                        g6[2] = (NE + (NE + W - NNE)) * 0.5f;
+                        g6[3] = (float)std::max(lo4, std::min(hi4, 3 * N - 3 * NN + NNN));
+                        g6[4] = (8.f * W - 3.f * WW + (3 * NEE - 3 * NNEE + NNNEE)) / 6.f;
+                        g6[5] = (15.f * W - 4.f * WW + 10.f * (3 * NE - 3 * NNE + NNNE) - (3 * NEEE - 3 * NNEEE + NNNEEE)) / 20.f;
+                        g6[6] = (float)(NW + NE - NN);
+                        g6[7] = (float)std::max(lo4, std::min(hi4, 3 * W - 3 * WW + WWW));
                         g5[5] = (raw[0] + raw[1] + raw[2]) / 3.f;
                         g5[6] = (float)(2 * W - m.at(x - 2, y, pl) + 2 * N - NN) * 0.5f;
                         g5[7] = (ols_p[3] + ols_p[5]) * 0.5f;
@@ -1079,7 +1085,6 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 } else {
                     m.fast[2].update(value - base);
                     for (auto& o : m.dir) o.update(value - base);
-                    for (auto& o : m.dir2) o.update(value - base);
                 }
                 for (int k = 0; k < NOLS; k++) {
                     m.ols[k][slot[k]].update(value - base);
