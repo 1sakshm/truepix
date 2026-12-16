@@ -256,7 +256,7 @@ static const int NCTX = 21;
 static const int NPARAM = 7;
 static const int NOLS = 4;
 static const int NRAW = 11;
-static const int NLOCAL = 8;  // distributions scaled by each predictor's own nearby errors
+static const int NLOCAL = 16;  // distributions scaled by each predictor's own nearby errors
 static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
@@ -386,7 +386,7 @@ struct Model {
     APM apm[2];
     float blend[4][8][NRAW];
     float mae[4][16][NPARAM];
-    const struct Params* local = nullptr;
+    const struct Params* local = nullptr;  // NLOCAL / 8 of them
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
     float& lerr_at(int x, int y, int i) { return lerr[((size_t)((y + 3) % 3) * (w + 2 * PAD) + x + PAD) * NLOCAL + i]; }
     float inputs[NINPUT];
@@ -588,7 +588,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
 #endif
     };
     masses(par, NPARAM);
-    masses(*m.local, NLOCAL);
+    for (int g = 0; g < NLOCAL / 8; g++) masses(m.local[g], 8);
     in[k++] = 0.3f;
 
     int nc = std::min(node, 31);
@@ -747,17 +747,30 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 par.mu[6] = blended;
                 float* scale = m.mae[idx][energy];
                 for (int i = 0; i < NPARAM; i++) par.s[i] = std::max(0.15f, scale[i] * 0.72f);
-                Params loc;
+                Params loc[NLOCAL / 8];
                 {
-                    const float mus[NLOCAL] = {ols_p[0], ols_p[1], ols_p[2], ols_p[3], raw[10], raw[3], raw[idx > 0 ? 9 : 6], blended};
+                    int NNW = m.at(x - 1, y - 2, pl), NEE = m.at(x + 2, y - 1, pl);
+                    float extra6, extra7;
+                    if (idx > 0) {
+                        int q = order[idx - 1];
+                        int C0 = m.at(x, y, q), W0 = m.at(x - 1, y, q), N0 = m.at(x, y - 1, q), NE0 = m.at(x + 1, y - 1, q);
+                        extra6 = (float)(C0 + NE - NE0);
+                        extra7 = C0 + ((W - W0) + (N - N0)) * 0.5f;
+                    } else {
+                        extra6 = (W + N + NE + NW) * 0.25f;
+                        extra7 = (float)(NW + N - NNW);
+                    }
+                    const float mus[NLOCAL] = {ols_p[0], ols_p[1], ols_p[2], ols_p[3], raw[10], raw[3], raw[idx > 0 ? 9 : 6], blended,
+                                               (float)(2 * N - NN), (float)(2 * W - WW), (float)(N + NE - NNE), (float)(W + NE - N),
+                                               (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7};
                     for (int i = 0; i < NLOCAL; i++) {
                         float e = (2 * m.lerr_at(x - 1, y, i) + 2 * m.lerr_at(x, y - 1, i) + m.lerr_at(x - 1, y - 1, i) +
                                    m.lerr_at(x + 1, y - 1, i) + m.lerr_at(x - 2, y, i) + m.lerr_at(x, y - 2, i)) * 0.125f;
-                        loc.mu[i] = mus[i];
-                        loc.s[i] = 0.6f * e + 0.25f;
+                        loc[i / 8].mu[i % 8] = mus[i];
+                        loc[i / 8].s[i % 8] = 0.6f * e + 0.25f;
                     }
                 }
-                m.local = &loc;
+                m.local = loc;
 
                 u32 pmix = (u32)idx << 28;
                 int rW = W - P, rN = N - P, rNW = NW - P, rNE = NE - P, rWW = WW - P, rNN = NN - P;
@@ -862,7 +875,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 float gain = 0.002f * e / norm * 8.f;
                 for (int i = 0; i < NRAW; i++) bw[i] += gain * d[i];
                 for (int i = 0; i < NPARAM; i++) scale[i] += (std::abs((float)value - par.mu[i]) - scale[i]) * 0.008f;
-                for (int i = 0; i < NLOCAL; i++) m.lerr_at(x, y, i) = std::abs((float)value - loc.mu[i]);
+                for (int i = 0; i < NLOCAL; i++) m.lerr_at(x, y, i) = std::abs((float)value - loc[i / 8].mu[i % 8]);
                 done++;
 #ifdef TRUEPIX_WASM
                 if ((done & 0x3fff) == 0) tp_tick(0x4000);
