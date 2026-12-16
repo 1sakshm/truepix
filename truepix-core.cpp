@@ -256,7 +256,7 @@ static const int NCTX = 21;
 static const int NPARAM = 7;
 static const int NOLS = 6;
 static const int NRAW = 13;
-static const int NLOCAL = 32;  // distributions scaled by each predictor's own nearby errors
+static const int NLOCAL = 40;  // distributions scaled by each predictor's own nearby errors
 static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
@@ -394,6 +394,8 @@ struct Model {
     std::vector<Counter> tables[NCTX];
     OLS stack;  // least squares over all the candidate predictions
     OLS diff[2];  // least squares on colour differences against the first and the previous plane
+    OLS fast[3];  // quickly forgetting fits: two colour differences, or the plane itself for the first plane
+    OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
     static const int NMIX = 13;
     Mixer mix[NMIX], final_mix;
@@ -464,6 +466,8 @@ struct Model {
         lerr.assign((size_t)3 * (w + 2 * PAD) * NLOCAL, 4.f);
         stack.init(NLOCAL - 1, 0.9995, 8);
         for (auto& o : diff) o.init(NDIFF, 0.999, 8);
+        fast[0].init(6, 0.993, 2); fast[1].init(6, 0.993, 2); fast[2].init(12, 0.99, 2);
+        joint.init(17, 0.998, 8);
         mix[0].init(NINPUT, NODES, 2.f / NINPUT);
         mix[1].init(NINPUT, 32 * 16, 2.f / NINPUT);
         mix[2].init(NINPUT, 32 * 4 * 8, 2.f / NINPUT);
@@ -772,7 +776,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                                                 (float)(2 * N - NN), (float)(2 * W - WW), (float)(N + NE - NNE), (float)(W + NE - N),
                                                 (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7,
                                                 ols_p[4], ols_p[5], (float)W, (float)N, (W + N) * 0.5f, raw[7], raw[8], (float)(2 * NE - m.at(x + 2, y - 2, pl)),
-                                                0, 0, 0, 0, 0, 0, 0, 0};
+                                                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
                     std::copy(list, list + NLOCAL, cand);
                     float* g4 = cand + 24;
                     if (idx > 0) {
@@ -810,6 +814,34 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         }
                         g4[6] = std::max(-32.f, std::min(287.f, (float)(Cg + m.diff[0].predict())));
                         g4[7] = std::max(-32.f, std::min(287.f, (float)(Cq + m.diff[1].predict())));
+                        float* g5 = cand + 32;
+                        for (int t = 0; t < 2; t++) {
+                            int r = t == 0 ? g : q;
+                            double* fx = m.fast[t].x.data();
+                            for (int i = 0; i < 6; i++) fx[i] = m.at(x + DN[i][0], y + DN[i][1], pl) - m.at(x + DN[i][0], y + DN[i][1], r);
+                            g5[t] = std::max(-32.f, std::min(287.f, (float)(m.at(x, y, r) + m.fast[t].predict())));
+                        }
+                        {
+                            float sx = 0, sy = 0, sxx = 0, sxy = 0;
+                            for (int i = 0; i < 12; i++) {
+                                float a = m.at(x + DN[i][0], y + DN[i][1], g), b = m.at(x + DN[i][0], y + DN[i][1], pl);
+                                sx += a; sy += b; sxx += a * a; sxy += a * b;
+                            }
+                            float mx = sx / 12, my = sy / 12;
+                            float k = std::max(-1.f, std::min(3.f, (sxy / 12 - mx * my + 2.f) / (sxx / 12 - mx * mx + 2.f)));
+                            g5[2] = my + k * (Cg - mx);
+                        }
+                        {
+                            double* jx = m.joint.x.data();
+                            for (int i = 0; i < 12; i++) jx[i] = m.at(x + DN[i][0], y + DN[i][1], pl) - m.at(x + DN[i][0], y + DN[i][1], g);
+                            jx[12] = Cq - Cg;
+                            for (int i = 0; i < 4; i++) jx[13 + i] = m.at(x + DN[i][0], y + DN[i][1], q) - m.at(x + DN[i][0], y + DN[i][1], g);
+                            g5[3] = std::max(-32.f, std::min(287.f, (float)(Cg + m.joint.predict())));
+                        }
+                        g5[4] = (float)(Cg + NE - m.at(x + 1, y - 1, g));
+                        g5[5] = (float)(Cq + NW - m.at(x - 1, y - 1, q));
+                        g5[6] = (float)(Cq + NE - m.at(x + 1, y - 1, q));
+                        g5[7] = (g4[6] + g4[7]) * 0.5f;
                     } else {
                         int NNE2 = m.at(x + 1, y - 2, pl), NWW = m.at(x - 2, y - 1, pl);
                         g4[0] = (N + NE) * 0.5f;
@@ -820,6 +852,19 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         g4[5] = (2.f * (W + N) - (NW + NE) + (WW + NN) * 0.f) * 0.5f;
                         g4[6] = (3.f * N - 3.f * NN + m.at(x, y - 3, pl));
                         g4[7] = (3.f * W - 3.f * WW + m.at(x - 3, y, pl));
+                        float* g5 = cand + 32;
+                        static const int SN[12][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2},
+                                                      {1, -2}, {-2, -1}, {2, -1}, {-1, -2}, {-3, 0}, {0, -3}};
+                        double* fx = m.fast[2].x.data();
+                        for (int i = 0; i < 12; i++) fx[i] = m.at(x + SN[i][0], y + SN[i][1], pl) - base;
+                        g5[0] = std::max(-32.f, std::min(287.f, (float)(base + m.fast[2].predict())));
+                        g5[1] = (float)(N + NE - m.at(x + 1, y - 2, pl) + W - NW) * 0.5f;
+                        g5[2] = (W + N + NE + NW + 2.f * (W + N)) / 6.f;
+                        g5[3] = (float)(NE + (W - NW));
+                        g5[4] = (float)(NW + (N - NNW) + (W - NWW)) * 0.5f + NW * 0.5f - NW * 0.5f;
+                        g5[5] = (raw[0] + raw[1] + raw[2]) / 3.f;
+                        g5[6] = (float)(2 * W - m.at(x - 2, y, pl) + 2 * N - NN) * 0.5f;
+                        g5[7] = (ols_p[3] + ols_p[5]) * 0.5f;
                     }
                     // Stacked least squares, and a blend weighted by each candidate's nearby errors.
                     double* sx = m.stack.x.data();
@@ -982,6 +1027,11 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 if (idx > 0) {
                     m.diff[0].update(value - m.at(x, y, order[0]));
                     m.diff[1].update(value - m.at(x, y, order[idx - 1]));
+                    m.fast[0].update(value - m.at(x, y, order[0]));
+                    m.fast[1].update(value - m.at(x, y, order[idx - 1]));
+                    m.joint.update(value - m.at(x, y, order[0]));
+                } else {
+                    m.fast[2].update(value - base);
                 }
                 for (int k = 0; k < NOLS; k++) {
                     m.ols[k][slot[k]].update(value - base);
