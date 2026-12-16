@@ -382,7 +382,7 @@ struct Model {
     std::vector<std::vector<int>> planes[NOLS];
     std::vector<std::vector<int>> reach[NOLS];  // byte offsets of the regressors from the current pixel
     std::vector<Counter> tables[NCTX];
-    Mixer mix[5], final_mix;
+    Mixer mix[6], final_mix;
     APM apm[2];
     float blend[4][8][NRAW];
     float mae[4][16][NPARAM];
@@ -390,8 +390,8 @@ struct Model {
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
     float& lerr_at(int x, int y, int i) { return lerr[((size_t)((y + 3) % 3) * (w + 2 * PAD) + x + PAD) * NLOCAL + i]; }
     float inputs[NINPUT];
-    float second[5];
-    int texture_ctx = 0;
+    float second[6];
+    int texture_ctx = 0, best_ctx = 0;
     std::vector<float> bias_sum, bias_count;
     u32 ctx[NCTX];
     Counter* active[NCTX];
@@ -453,7 +453,8 @@ struct Model {
         mix[2].init(NINPUT, 32 * 4 * 8, 0.12f);
         mix[3].init(NINPUT, 32 * 16, 0.12f);
         mix[4].init(NINPUT, 32 * 256, 0.12f);
-        final_mix.init(5, NODES, 0.2f);
+        mix[5].init(NINPUT, 32 * 256, 0.12f);
+        final_mix.init(6, NODES, 0.2f);
         bias_sum.assign(4 << 12, 0.f);
         bias_count.assign(4 << 12, 0.f);
         apm[0].init(NODES * 16);
@@ -597,15 +598,17 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     m.second[2] = m.mix[2].weigh(in, (nc * 4 + plane) * 8 + (m.ctx[2] & 7));
     m.second[3] = m.mix[3].weigh(in, nc * 16 + m.phase_ctx);
     m.second[4] = m.mix[4].weigh(in, nc * 256 + m.texture_ctx);
+    m.second[5] = m.mix[5].weigh(in, nc * 256 + m.best_ctx);
 #ifdef __AVX2__
     {
         alignas(16) float squashed[4];
         _mm_store_ps(squashed, squash4(_mm_loadu_ps(m.second)));
         for (int i = 0; i < 4; i++) m.mix[i].pr = squashed[i];
         m.mix[4].pr = squash(m.second[4]);
+        m.mix[5].pr = squash(m.second[5]);
     }
 #else
-    for (int i = 0; i < 5; i++) m.mix[i].pr = squash(m.second[i]);
+    for (int i = 0; i < 6; i++) m.mix[i].pr = squash(m.second[i]);
 #endif
     float st = m.final_mix.mix(m.second, node);
     float p0 = m.final_mix.pr;  // the same squash of the same value
@@ -618,7 +621,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     if (ENC) m.cost[m.cost_plane][m.cost_phase] -= std::log2((bit ? p16 : 65536 - p16) / 65536.0);
 
     float lr = (float)(0.0015 + 0.02 * m.lr_scale);
-    for (int i = 0; i < 5; i++) m.mix[i].update(in, bit, lr);
+    for (int i = 0; i < 6; i++) m.mix[i].update(in, bit, lr);
     m.final_mix.update(m.second, bit, 0.001f);
     m.apm[0].update(bit, 0.02f);
     m.apm[1].update(bit, 0.02f);
@@ -763,12 +766,16 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     const float mus[NLOCAL] = {ols_p[0], ols_p[1], ols_p[2], ols_p[3], raw[10], raw[3], raw[idx > 0 ? 9 : 6], blended,
                                                (float)(2 * N - NN), (float)(2 * W - WW), (float)(N + NE - NNE), (float)(W + NE - N),
                                                (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7};
+                    float best_e = 0;
+                    int best_i = 0;
                     for (int i = 0; i < NLOCAL; i++) {
                         float e = (2 * m.lerr_at(x - 1, y, i) + 2 * m.lerr_at(x, y - 1, i) + m.lerr_at(x - 1, y - 1, i) +
                                    m.lerr_at(x + 1, y - 1, i) + m.lerr_at(x - 2, y, i) + m.lerr_at(x, y - 2, i)) * 0.125f;
                         loc[i / 8].mu[i % 8] = mus[i];
                         loc[i / 8].s[i % 8] = 0.6f * e + 0.25f;
+                        if (i == 0 || e < best_e) { best_e = e; best_i = i; }
                     }
+                    m.best_ctx = best_i * 16 + quant_log((int)(best_e * 4.f));
                 }
                 m.local = loc;
 
