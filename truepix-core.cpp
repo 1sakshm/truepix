@@ -635,7 +635,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
 
     float lr = (float)(0.001 + 0.02 * m.lr_scale);
     for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, lr);
-    m.final_mix.update(m.second, bit, 0.001f);
+    m.final_mix.update(m.second, bit, 0.00025f);
     m.apm[0].update(bit, 0.02f);
     m.apm[1].update(bit, 0.02f);
     // Done in arrays so the divisions run side by side.
