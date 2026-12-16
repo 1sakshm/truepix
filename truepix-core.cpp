@@ -645,8 +645,8 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
 
     for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, m.mix[i].rate(0.001f, 0.02f));
     m.final_mix.update(m.second, bit, 0.00025f);
-    m.apm[0].update(bit, 0.02f);
-    m.apm[1].update(bit, 0.02f);
+    m.apm[0].update(bit, 0.01f);
+    m.apm[1].update(bit, 0.01f);
     // Done in arrays so the divisions run side by side.
     int fast[NCTX], slow[NCTX], seen[NCTX];
     for (int i = 0; i < NCTX; i++) {
