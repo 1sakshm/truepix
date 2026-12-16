@@ -58,7 +58,7 @@ The page runs one worker per tile, so a 16-megapixel image takes about 7 minutes
   paper's timings came from an earlier build (17 and 11 seconds) that wrote the same files.
 - **Pixels only, unless the input is a JPEG:** PNG colour profiles and other metadata are not stored. A JPEG keeps everything, because the whole file comes back.
 - **Formats:** 8-bit grey or RGB, with or without alpha. Other images are refused, not converted.
-- **File format:** not stable yet, so keep your originals until it is.
+- **File format:** not stable yet, so keep your originals until it is. This build writes TPX2, which codes the colour planes side by side on separate threads; it can't read TPX1 files from earlier builds or from the website, which still writes TPX1.
 - **paq8px** compresses further, and is far slower.
 - **Testing:** files were byte-identical across GCC, Clang, 32-bit x86 and WebAssembly on x86-64
   Windows. ARM64 compiles but has never been run.

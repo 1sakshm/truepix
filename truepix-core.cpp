@@ -11,6 +11,7 @@
 //
 // Build: g++ -std=c++17 -O3 -mavx2 -ffp-contract=off -static truepix-core.cpp -o truepix-core.exe
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <cfloat>
 #include <cmath>
@@ -40,7 +41,7 @@
 __attribute__((import_module("env"), import_name("tp_tick"))) void tp_tick(int samples);
 #endif
 
-static const char MAGIC[] = "TPX1";
+static const char MAGIC[] = "TPX2";
 static const int PCD_OR = -255504, PCD_OG = 199153, PCD_OB = -354277;
 
 using u8 = uint8_t;
@@ -350,16 +351,35 @@ static const int BUCKET_LOW[] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97
 static const int BUCKET_HIGH[] = {1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 255};
 static const int BUCKETS = 16;
 
+// Pixels, errors and predictor errors of one tile, shared by the per-plane models. Each plane
+// writes only its own channel, and publishes how many pixels it has finished, so the next plane
+// can follow a few pixels behind on another thread. A plane reads earlier planes only at or
+// before its own position in scan order, so the result never depends on thread timing.
+struct Canvas {
+    int w, h, c, stride;
+    std::vector<u8> buf;
+    std::vector<short> errs;
+    std::vector<float> perr[NOLS];
+    std::atomic<long> progress[4];
+    void init(int width, int height, int channels) {
+        w = width; h = height; c = channels;
+        stride = (w + 2 * PAD) * c;
+        buf.assign((size_t)(h + 2 * PAD) * stride, 0);
+        errs.assign((size_t)(h + 2 * PAD) * stride, 0);
+        for (auto& e : perr) e.assign((size_t)(h + 2 * PAD) * stride, 0.f);
+        for (auto& p : progress) p.store(0);
+    }
+    u8& at(int x, int y, int p) { return buf[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
+};
+
 struct Model {
     int w, h, c;
     int stride;
-    std::vector<u8> buf;
-    std::vector<short> errs;
+    Canvas* cv = nullptr;
     std::vector<OLS> ols[NOLS];
     std::vector<std::vector<std::pair<int, int>>> offsets[NOLS];  // per plane: (dx, dy) + plane in `planes`
     std::vector<std::vector<int>> planes[NOLS];
     std::vector<std::vector<int>> reach[NOLS];  // byte offsets of the regressors from the current pixel
-    std::vector<float> perr[NOLS];
     std::vector<Counter> tables[NCTX];
     Mixer mix[5], final_mix;
     APM apm[2];
@@ -379,8 +399,8 @@ struct Model {
     long decisions = 0;
 
     size_t index(int x, int y, int p) const { return (size_t)(y + PAD) * stride + (x + PAD) * c + p; }
-    u8& at(int x, int y, int p) { return buf[(y + PAD) * stride + (x + PAD) * c + p]; }
-    short& err(int x, int y, int p) { return errs[(y + PAD) * stride + (x + PAD) * c + p]; }
+    u8& at(int x, int y, int p) { return cv->buf[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
+    short& err(int x, int y, int p) { return cv->errs[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
 
     void build_regressors(int plane, const int order[4]) {
         static const int OWN[][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2}, {1, -2}, {-2, -1}, {2, -1},
@@ -410,14 +430,14 @@ struct Model {
         }
     }
 
-    void init(int width, int height, int channels, const int order[4]) {
-        w = width; h = height; c = channels;
-        stride = (w + 2 * PAD) * c;
-        buf.assign((h + 2 * PAD) * stride, 0);
-        errs.assign((h + 2 * PAD) * stride, 0);
+    // One model per plane: `plane` is the position in the coding order.
+    void init(Canvas* canvas, const int order[4], int plane) {
+        cv = canvas;
+        w = cv->w; h = cv->h; c = cv->c;
+        stride = cv->stride;
+        lr_scale = 1.0 - (double)plane / std::min(w * h * c, 400000);
         for (int k = 0; k < NOLS; k++) {
             ols[k].resize(c * 4); offsets[k].resize(c); planes[k].resize(c); reach[k].resize(c);
-            perr[k].assign((h + 2 * PAD) * stride, 0.f);
         }
         {
             for (int p = 0; p < c; p++) build_regressors(p, order);
@@ -615,16 +635,30 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     return bit;
 }
 
+// How often a plane tells the next one how far it has got.
+static const int PUBLISH_EVERY = 64;
+
+// Codes one plane. Plane idx > 0 waits, pixel by pixel, until plane idx - 1 is ahead of it.
 template <bool ENC>
-static void run(Model& m, Coder& coder, const Image* src, const int order[4]) {
+static void run_plane(Model& m, Coder& coder, const Image* src, const int order[4], int idx) {
     const int w = m.w, h = m.h, c = m.c;
     float raw[NRAW];
     int total = w * h * c, done = 0;
+    const int pl = order[idx];
+    std::atomic<long>* ahead = idx > 0 ? &m.cv->progress[idx - 1] : nullptr;
+    std::atomic<long>& mine = m.cv->progress[idx];
+    long seen = 0;
     for (int y = 0; y < h; y++) {
-        for (int pl = 0; pl < c; pl++) m.at(-1, y, pl) = m.at(-2, y, pl) = m.at(-3, y, pl) = y ? m.at(0, y - 1, pl) : 128;
+        m.at(-1, y, pl) = m.at(-2, y, pl) = m.at(-3, y, pl) = y ? m.at(0, y - 1, pl) : 128;
         for (int x = 0; x < w; x++) {
-            for (int idx = 0; idx < c; idx++) {
-                int pl = order[idx];
+            {
+                const long need = (long)y * w + x + 1;
+                if (ahead && seen < need)
+                    while ((seen = ahead->load(std::memory_order_acquire)) < need) {
+#ifndef TRUEPIX_SERIAL
+                        std::this_thread::yield();
+#endif
+                    }
                 int W = m.at(x - 1, y, pl), N = m.at(x, y - 1, pl), NW = m.at(x - 1, y - 1, pl), NE = m.at(x + 1, y - 1, pl);
                 int WW = m.at(x - 2, y, pl), NN = m.at(x, y - 2, pl), NNE = m.at(x + 1, y - 2, pl);
                 double base = (W + N) * 0.5;
@@ -650,7 +684,7 @@ static void run(Model& m, Coder& coder, const Image* src, const int order[4]) {
                     float sum = 0, total_w = 0;
                     size_t at = m.index(x, y, pl);
                     for (int k = 0; k < NOLS; k++) {
-                        const float* e = m.perr[k].data();
+                        const float* e = m.cv->perr[k].data();
                         float a = e[at - c] + e[at - m.stride] + 0.5f * (e[at - m.stride - c] + e[at - m.stride + c]) + 0.5f * e[at - 2 * c] + 0.5f * e[at - 2 * m.stride];
                         float weight = 1.f / (a * a + 0.5f);
                         sum += weight * ols_p[k];
@@ -801,7 +835,7 @@ static void run(Model& m, Coder& coder, const Image* src, const int order[4]) {
                 m.err(x, y, pl) = (short)(value - P);
                 for (int k = 0; k < NOLS; k++) {
                     m.ols[k][slot[k]].update(value - base);
-                    m.perr[k][m.index(x, y, pl)] = std::abs((float)value - ols_p[k]);
+                    m.cv->perr[k][m.index(x, y, pl)] = std::abs((float)value - ols_p[k]);
                 }
                 float e = (float)value - blended;
                 m.bias_sum[bias_slot] += e;
@@ -814,11 +848,12 @@ static void run(Model& m, Coder& coder, const Image* src, const int order[4]) {
 #ifdef TRUEPIX_WASM
                 if ((done & 0x3fff) == 0) tp_tick(0x4000);
 #endif
-                m.lr_scale = std::max(0.0, 1.0 - (double)done / std::min(total, 400000));
+                // The same schedule as when the planes were interleaved in one model.
+                m.lr_scale = std::max(0.0, 1.0 - (double)((long)(y * w + x + 1) * c + idx) / std::min(total, 400000));
             }
             if (x == w - 1)
-                for (int pl = 0; pl < c; pl++)
-                    for (int i = 1; i < PAD; i++) m.at(w - 1 + i, y, pl) = m.at(w - 1, y, pl);
+                for (int i = 1; i < PAD; i++) m.at(w - 1 + i, y, pl) = m.at(w - 1, y, pl);
+            if (x == w - 1 || (x + 1) % PUBLISH_EVERY == 0) mine.store((long)y * w + x + 1, std::memory_order_release);
         }
     }
 }
@@ -990,28 +1025,53 @@ static bool grid_unlikely(const Image& im) {
     return std::max(a, b) < thin.w * 0.5;
 }
 
+// Runs task(0) to task(count - 1), at once where threads exist.
+template <class Task>
+static void run_parallel(int count, Task task) {
+#ifdef TRUEPIX_SERIAL
+    for (int t = 0; t < count; t++) task(t);
+#else
+    std::vector<std::thread> threads;
+    for (int t = 0; t < count; t++) threads.emplace_back(task, t);
+    for (auto& thread : threads) thread.join();
+#endif
+}
+
+// A tile: width, height, channels, mode, then the length of each plane's stream, then the streams.
+// Each plane has its own model and coder, so the planes run side by side. Deltas for modes 1 and 2
+// follow the first plane's pixels in its stream.
 static std::vector<u8> encode_mode(const Image& im, int mode, std::vector<signed char>* delta) {
     int order[4];
     plane_order(mode, im.c, order);
+    Canvas* cv = new Canvas();
+    cv->init(im.w, im.h, im.c);
+    std::vector<std::vector<u8>> streams(im.c);
+    std::vector<Model*> models(im.c);
+    run_parallel(im.c, [&](int idx) {
+        Model* m = new Model();
+        m->init(cv, order, idx);
+        Coder coder;
+        coder.out = &streams[idx];
+        run_plane<true>(*m, coder, &im, order, idx);
+        if (idx == 0 && mode >= 1) code_deltas<true>(coder, *delta, im.w, im.h);
+        coder.flush();
+        models[idx] = m;
+    });
     std::vector<u8> out;
     for (int v : {im.w, im.h}) for (int i = 0; i < 4; i++) out.push_back(v >> (8 * i));
     out.push_back(im.c);
     out.push_back(mode);
-    Model* m = new Model();
-    m->init(im.w, im.h, im.c, order);
-    Coder coder;
-    coder.out = &out;
-    run<true>(*m, coder, &im, order);
-    if (mode >= 1) code_deltas<true>(coder, *delta, im.w, im.h);
-    coder.flush();
+    for (auto& st : streams) for (int i = 0; i < 4; i++) out.push_back((u8)(st.size() >> (8 * i)));
+    for (auto& st : streams) out.insert(out.end(), st.begin(), st.end());
     if (getenv("Truepix_STATS")) {
         for (int a = 0; a < im.c; a++) {
             printf("mode %d plane %d:", mode, order[a]);
-            for (int b = 0; b < 4; b++) printf("  phase %d %.3f b/s", b, m->cost[a][b] / std::max(1L, m->samples[a][b]));
+            for (int b = 0; b < 4; b++) printf("  phase %d %.3f b/s", b, models[a]->cost[a][b] / std::max(1L, models[a]->samples[a][b]));
             printf("\n");
         }
     }
-    delete m;
+    for (Model* m : models) delete m;
+    delete cv;
     return out;
 }
 
@@ -1040,17 +1100,8 @@ static std::vector<u8> compress(const Image& im, int& chosen) {
     return best;
 }
 
-// Runs task(0) to task(count - 1), at once where threads exist.
 template <class Task>
-static void run_tiles(int count, Task task) {
-#ifdef TRUEPIX_SERIAL
-    for (int t = 0; t < count; t++) task(t);
-#else
-    std::vector<std::thread> threads;
-    for (int t = 0; t < count; t++) threads.emplace_back(task, t);
-    for (auto& thread : threads) thread.join();
-#endif
-}
+static void run_tiles(int count, Task task) { run_parallel(count, task); }
 
 static u32 crc32_of(const std::vector<u8>& data) {
     static const std::vector<u32> table = [] {
@@ -1072,9 +1123,11 @@ static u32 get32(const u8* b) { return b[0] | b[1] << 8 | b[2] << 16 | (u32)b[3]
 // A tile must be exactly the rectangle the file header implies, because the model
 // and the copy back into the image are both sized from it.
 static bool tile_valid(const u8* b, size_t size, int w, int h, int c) {
-    if (size < 10) return false;
+    if (size < 10 || c < 1 || c > 4 || size < 10 + 4 * (size_t)c) return false;
     int mode = b[9];
-    return (int)get32(b) == w && (int)get32(b + 4) == h && b[8] == c && mode <= 2 && (mode == 0 || c == 3);
+    size_t total = 10 + 4 * (size_t)c;
+    for (int p = 0; p < c; p++) total += get32(b + 10 + 4 * p);
+    return (int)get32(b) == w && (int)get32(b + 4) == h && b[8] == c && mode <= 2 && (mode == 0 || c == 3) && total == size;
 }
 
 static Image expand(const u8* b, size_t size) {
@@ -1084,20 +1137,29 @@ static Image expand(const u8* b, size_t size) {
     im.c = b[8];
     int mode = b[9], order[4];
     plane_order(mode, im.c, order);
-    Model* m = new Model();
-    m->init(im.w, im.h, im.c, order);
-    Coder coder;
-    coder.in = b + 10;
-    coder.size = size - 10;
-    coder.start_decode();
-    run<false>(*m, coder, nullptr, order);
+    Canvas* cv = new Canvas();
+    cv->init(im.w, im.h, im.c);
+    std::vector<size_t> at(im.c + 1);
+    at[0] = 10 + 4 * (size_t)im.c;
+    for (int p = 0; p < im.c; p++) at[p + 1] = at[p] + get32(b + 10 + 4 * p);
+    std::vector<signed char> delta(mode >= 1 ? (size_t)im.w * im.h * 3 : 0, 0);
+    run_parallel(im.c, [&](int idx) {
+        Model* m = new Model();
+        m->init(cv, order, idx);
+        Coder coder;
+        coder.in = b + at[idx];
+        coder.size = at[idx + 1] - at[idx];
+        coder.start_decode();
+        run_plane<false>(*m, coder, nullptr, order, idx);
+        if (idx == 0 && mode >= 1) code_deltas<false>(coder, delta, im.w, im.h);
+        delete m;
+    });
     im.data.resize((size_t)im.w * im.h * im.c);
     for (int y = 0; y < im.h; y++)
         for (int x = 0; x < im.w; x++)
-            for (int p = 0; p < im.c; p++) im.data[(y * im.w + x) * im.c + p] = m->at(x, y, p);
+            for (int p = 0; p < im.c; p++) im.data[(y * im.w + x) * im.c + p] = cv->at(x, y, p);
+    delete cv;
     if (mode >= 1) {
-        std::vector<signed char> delta((size_t)im.w * im.h * 3, 0);
-        code_deltas<false>(coder, delta, im.w, im.h);
         for (size_t i = 0; i < (size_t)im.w * im.h; i++) {
             int r, g, bl;
             if (mode == 1) ycc_to_rgb(im.data[i * 3], im.data[i * 3 + 1], im.data[i * 3 + 2], r, g, bl);
@@ -1107,7 +1169,6 @@ static Image expand(const u8* b, size_t size) {
             im.data[i * 3 + 2] = (u8)(bl + delta[i * 3 + 2]);
         }
     }
-    delete m;
     return im;
 }
 
