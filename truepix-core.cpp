@@ -254,9 +254,9 @@ struct Counter {
 
 static const int NCTX = 21;
 static const int NPARAM = 7;
-static const int NOLS = 4;
+static const int NOLS = 6;
 static const int NRAW = 11;
-static const int NLOCAL = 16;  // distributions scaled by each predictor's own nearby errors
+static const int NLOCAL = 24;  // distributions scaled by each predictor's own nearby errors
 static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
@@ -411,10 +411,10 @@ struct Model {
                                      {-1, -2}, {-3, 0}, {0, -3}, {2, -2}, {-2, -2}, {3, -1}, {-3, -1}, {1, -3}, {-1, -3},
                                      {3, -2}, {-3, -2}, {2, -3}, {-2, -3}, {3, -3}, {-3, -3}, {-4, 0}, {0, -4}, {1, -4}, {-1, -4}, {4, -1}, {-4, -1}};
         static const int CROSS[][2] = {{0, 0}, {-1, 0}, {0, -1}, {1, -1}, {-1, -1}, {1, 0}, {0, 1}};
-        static const int OWN_N[NOLS] = {18, 10, 5, 30};
-        static const int CROSS_N[NOLS] = {7, 4, 2, 7};
-        static const double LAMBDA[NOLS] = {0.9985, 0.995, 0.97, 0.9995};
-        static const int EVERY[NOLS] = {16, 8, 4, 32};
+        static const int OWN_N[NOLS] = {18, 10, 5, 30, 12, 24};
+        static const int CROSS_N[NOLS] = {7, 4, 2, 7, 7, 5};
+        static const double LAMBDA[NOLS] = {0.9985, 0.995, 0.97, 0.9995, 0.999, 0.9975};
+        static const int EVERY[NOLS] = {16, 8, 4, 32, 8, 16};
         for (int k = 0; k < NOLS; k++) {
             std::vector<std::pair<int, int>> off;
             std::vector<int> pl;
@@ -453,7 +453,7 @@ struct Model {
         mix[2].init(NINPUT, 32 * 4 * 8, 0.12f);
         mix[3].init(NINPUT, 32 * 16, 0.12f);
         mix[4].init(NINPUT, 32 * 256, 0.12f);
-        mix[5].init(NINPUT, 32 * 256, 0.12f);
+        mix[5].init(NINPUT, 32 * NLOCAL * 16, 0.12f);
         final_mix.init(6, NODES, 0.2f);
         bias_sum.assign(4 << 12, 0.f);
         bias_count.assign(4 << 12, 0.f);
@@ -598,7 +598,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     m.second[2] = m.mix[2].weigh(in, (nc * 4 + plane) * 8 + (m.ctx[2] & 7));
     m.second[3] = m.mix[3].weigh(in, nc * 16 + m.phase_ctx);
     m.second[4] = m.mix[4].weigh(in, nc * 256 + m.texture_ctx);
-    m.second[5] = m.mix[5].weigh(in, nc * 256 + m.best_ctx);
+    m.second[5] = m.mix[5].weigh(in, nc * NLOCAL * 16 + m.best_ctx);
 #ifdef __AVX2__
     {
         alignas(16) float squashed[4];
@@ -765,7 +765,8 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     }
                     const float mus[NLOCAL] = {ols_p[0], ols_p[1], ols_p[2], ols_p[3], raw[10], raw[3], raw[idx > 0 ? 9 : 6], blended,
                                                (float)(2 * N - NN), (float)(2 * W - WW), (float)(N + NE - NNE), (float)(W + NE - N),
-                                               (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7};
+                                               (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7,
+                                               ols_p[4], ols_p[5], (float)W, (float)N, (W + N) * 0.5f, raw[7], raw[8], (float)(2 * NE - m.at(x + 2, y - 2, pl))};
                     float best_e = 0;
                     int best_i = 0;
                     for (int i = 0; i < NLOCAL; i++) {
