@@ -494,7 +494,8 @@ struct Model {
         final_mix.init(NMIX, NODES, 0.2f * 6 / NMIX);
 #ifndef TRUEPIX_NO_PRIOR
         // Start the mixers from weights learned on photos, rather than from scratch. Alpha planes
-        // have no table. Every mixer's weight sets for a decision type start from the dense one's.
+        // have no table. Every mixer's weight sets for a decision type start from the dense one's,
+        // then (below) from their own learned average where the table has one.
         if ((c <= 2 && plane == 0) || (c >= 3 && plane < 3)) {
             static_assert(PRIOR_SIZE == NODES * NINPUT + NODES * NMIX, "truepix-prior.h is stale: run benchmarks/make_prior.py");
             const int16_t* table = PRIOR[c >= 3 ? plane : 0];
@@ -515,6 +516,29 @@ struct Model {
         apm[1].init(1 << 14);
         for (auto& a : blend) for (auto& b : a) for (auto& v : b) v = 0.1f;
         for (auto& a : mae) for (auto& b : a) for (auto& v : b) v = 4.f;
+#if !defined(TRUEPIX_NO_PRIOR) && !defined(TRUEPIX_DENSE_PRIOR_ONLY)
+        // The other mixers' weight sets per decision type, the prediction blend, the error scales
+        // and the local width factors, each averaged over the training photos.
+        if ((c <= 2 && plane == 0) || (c >= 3 && plane < 3)) {
+            const int t = c >= 3 ? plane : 0;
+            static_assert(PRIOR_MIX_SIZE == (NMIX - 1) * 32 * NINPUT, "truepix-prior.h is stale: run benchmarks/make_prior.py");
+            static_assert(PRIOR_BLEND_SIZE == sizeof(blend) / sizeof(float), "truepix-prior.h is stale: run benchmarks/make_prior.py");
+            static_assert(PRIOR_MAE_SIZE == sizeof(mae) / sizeof(float), "truepix-prior.h is stale: run benchmarks/make_prior.py");
+            static_assert(PRIOR_LSCALE_SIZE == NLOCAL, "truepix-prior.h is stale: run benchmarks/make_prior.py");
+            for (int i = 1; i < NMIX; i++) {
+                int per = mix[i].selectors / 32;
+                for (int sel = 0; sel < mix[i].selectors; sel++) {
+                    const int16_t* row = PRIOR_MIX[t] + ((size_t)(i - 1) * 32 + sel / per) * NINPUT;
+                    for (int k = 0; k < NINPUT; k++) mix[i].w[(size_t)sel * NINPUT + k] = row[k] * (1.f / PRIOR_MIX_SCALE);
+                }
+            }
+            float* b = &blend[0][0][0];
+            for (int k = 0; k < PRIOR_BLEND_SIZE; k++) b[k] = PRIOR_BLEND[t][k] * (1.f / PRIOR_BLEND_SCALE);
+            float* e = &mae[0][0][0];
+            for (int k = 0; k < PRIOR_MAE_SIZE; k++) e[k] = PRIOR_MAE[t][k] * (1.f / PRIOR_MAE_SCALE);
+            for (int k = 0; k < NLOCAL; k++) lscale[k] = PRIOR_LSCALE[t][k] * (1.f / PRIOR_LSCALE_SCALE);
+        }
+#endif
     }
 };
 
@@ -1339,6 +1363,27 @@ static std::vector<u8> encode_mode(const Image& im, int mode, std::vector<signed
             FILE* f = fopen(path.c_str(), "wb");
             fwrite(m->mix[0].w.data(), sizeof(float), m->mix[0].w.size(), f);
             fwrite(m->final_mix.w.data(), sizeof(float), m->final_mix.w.size(), f);
+            fclose(f);
+            // The other mixers: per decision type, the seen-weighted sum of their weight sets and
+            // the total seen; then the small learned tables.
+            f = fopen((path + ".x").c_str(), "wb");
+            for (int i = 1; i < Model::NMIX; i++) {
+                const Mixer& mx = m->mix[i];
+                const int per = mx.selectors / 32;
+                for (int nc = 0; nc < 32; nc++) {
+                    std::vector<double> acc(NINPUT + 1, 0.0);
+                    for (int sel = nc * per; sel < (nc + 1) * per; sel++) {
+                        double n = mx.seen[sel];
+                        if (n == 0) continue;
+                        for (int k = 0; k < NINPUT; k++) acc[k] += n * mx.w[(size_t)sel * NINPUT + k];
+                        acc[NINPUT] += n;
+                    }
+                    fwrite(acc.data(), sizeof(double), acc.size(), f);
+                }
+            }
+            fwrite(m->blend, sizeof(float), sizeof(m->blend) / sizeof(float), f);
+            fwrite(m->mae, sizeof(float), sizeof(m->mae) / sizeof(float), f);
+            fwrite(m->lscale, sizeof(float), NLOCAL, f);
             fclose(f);
         }
         if (idx == 0 && mode >= 1) code_deltas<true>(coder, *delta, im.w, im.h);
