@@ -448,12 +448,12 @@ struct Model {
         }
         for (auto& t : tables) t.assign(1 << TABLE_BITS, Counter());
         lerr.assign((size_t)3 * (w + 2 * PAD) * NLOCAL, 4.f);
-        mix[0].init(NINPUT, NODES, 0.12f);
-        mix[1].init(NINPUT, 32 * 16, 0.12f);
-        mix[2].init(NINPUT, 32 * 4 * 8, 0.12f);
-        mix[3].init(NINPUT, 32 * 16, 0.12f);
-        mix[4].init(NINPUT, 32 * 256, 0.12f);
-        mix[5].init(NINPUT, 32 * NLOCAL * 16, 0.12f);
+        mix[0].init(NINPUT, NODES, 2.f / NINPUT);
+        mix[1].init(NINPUT, 32 * 16, 2.f / NINPUT);
+        mix[2].init(NINPUT, 32 * 4 * 8, 2.f / NINPUT);
+        mix[3].init(NINPUT, 32 * 16, 2.f / NINPUT);
+        mix[4].init(NINPUT, 32 * 256, 2.f / NINPUT);
+        mix[5].init(NINPUT, 32 * NLOCAL * 16, 2.f / NINPUT);
         final_mix.init(6, NODES, 0.2f);
         bias_sum.assign(4 << 12, 0.f);
         bias_count.assign(4 << 12, 0.f);
