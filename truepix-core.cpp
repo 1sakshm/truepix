@@ -256,7 +256,7 @@ static const int NCTX = 21;
 static const int NPARAM = 7;
 static const int NOLS = 6;
 static const int NRAW = 13;
-static const int NLOCAL = 40;  // distributions scaled by each predictor's own nearby errors
+static const int NLOCAL = 48;  // distributions scaled by each predictor's own nearby errors
 static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
@@ -395,7 +395,8 @@ struct Model {
     OLS stack;  // least squares over all the candidate predictions
     OLS diff[2];  // least squares on colour differences against the first and the previous plane
     OLS fast[3];
-    OLS dir[4];   // quickly forgetting fits on directional neighbourhoods, for the first plane  // quickly forgetting fits: two colour differences, or the plane itself for the first plane
+    OLS dir[4];   // quickly forgetting fits on directional neighbourhoods (colour differences after the first plane)
+    OLS dir2[4];  // the same at a medium rate, or on raw values plus the first plane's sample  // quickly forgetting fits: two colour differences, or the plane itself for the first plane
     OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
     static const int NMIX = 13;
@@ -475,6 +476,7 @@ struct Model {
             static const int DIR_N[4] = {12, 13, 10, 14};
             static const double DIR_L[4] = {0.87, 0.93, 0.8, 0.9};
             for (int i = 0; i < 4; i++) dir[i].init(DIR_N[i], DIR_L[i], 1);
+            for (int i = 0; i < 4; i++) dir2[i].init(DIR_N[i] + 1, plane == 0 ? 0.97 : DIR_L[i], 1);
         }
         mix[0].init(NINPUT, NODES, 2.f / NINPUT);
         mix[1].init(NINPUT, 32 * 16, 2.f / NINPUT);
@@ -682,6 +684,13 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     return bit;
 }
 
+// Directional neighbourhoods, after paq8px's grey model (rows above 4 are out of reach).
+static const int D0[12][2] = {{-3, 0}, {-2, 0}, {-1, 0}, {-2, -1}, {-1, -1}, {0, -1}, {1, -1}, {2, -1}, {-1, -2}, {0, -2}, {1, -2}, {0, -3}};
+static const int D1[13][2] = {{0, -1}, {1, -1}, {2, -1}, {3, -1}, {4, -1}, {0, -2}, {1, -2}, {2, -2}, {3, -2}, {0, -3}, {1, -3}, {2, -3}, {0, -4}};
+static const int D2[10][2] = {{0, -1}, {1, -1}, {2, -1}, {3, -1}, {0, -2}, {1, -2}, {2, -2}, {0, -3}, {1, -3}, {0, -4}};
+static const int D3[14][2] = {{-4, 0}, {-3, 0}, {-2, 0}, {-1, 0}, {-3, -1}, {-2, -1}, {-1, -1}, {0, -1}, {-2, -2}, {-1, -2}, {0, -2}, {-1, -3}, {0, -3}, {0, -4}};
+static const int (*const DIRS[4])[2] = {D0, D1, D2, D3};
+
 // How often a plane tells the next one how far it has got.
 static const int PUBLISH_EVERY = 64;
 
@@ -784,7 +793,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                                                 (float)(2 * N - NN), (float)(2 * W - WW), (float)(N + NE - NNE), (float)(W + NE - N),
                                                 (W + NE) * 0.5f, (float)(NE + NEE - NNE) * 0.5f + (N - NN) * 0.5f, extra6, extra7,
                                                 ols_p[4], ols_p[5], (float)W, (float)N, (W + N) * 0.5f, raw[7], raw[8], (float)(2 * NE - m.at(x + 2, y - 2, pl)),
-                                                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+                                                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
                     std::copy(list, list + NLOCAL, cand);
                     float* g4 = cand + 24;
                     if (idx > 0) {
@@ -850,6 +859,20 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         g5[5] = (float)(Cq + NW - m.at(x - 1, y - 1, q));
                         g5[6] = (float)(Cq + NE - m.at(x + 1, y - 1, q));
                         g5[7] = (g4[6] + g4[7]) * 0.5f;
+                        float* g6 = cand + 40;
+                        for (int t = 0; t < 4; t++) {
+                            const int (*D)[2] = DIRS[t];
+                            double* dx = m.dir[t].x.data();
+                            double* ex = m.dir2[t].x.data();
+                            for (int i = 0; i < m.dir[t].n; i++) {
+                                int v = m.at(x + D[i][0], y + D[i][1], pl);
+                                dx[i] = v - m.at(x + D[i][0], y + D[i][1], g);
+                                ex[i] = v - base;
+                            }
+                            ex[m.dir[t].n] = Cg - base;
+                            g6[t] = std::max(-32.f, std::min(287.f, (float)(Cg + m.dir[t].predict())));
+                            g6[4 + t] = std::max(-32.f, std::min(287.f, (float)(base + m.dir2[t].predict())));
+                        }
                     } else {
                         int NNE2 = m.at(x + 1, y - 2, pl), NWW = m.at(x - 2, y - 1, pl);
                         g4[0] = (N + NE) * 0.5f;
@@ -867,16 +890,20 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         for (int i = 0; i < 12; i++) fx[i] = m.at(x + SN[i][0], y + SN[i][1], pl) - base;
                         g5[0] = std::max(-32.f, std::min(287.f, (float)(base + m.fast[2].predict())));
                         // Directional neighbourhoods, after paq8px's grey model (rows above 4 are out of reach).
-                        static const int D0[12][2] = {{-3, 0}, {-2, 0}, {-1, 0}, {-2, -1}, {-1, -1}, {0, -1}, {1, -1}, {2, -1}, {-1, -2}, {0, -2}, {1, -2}, {0, -3}};
-                        static const int D1[13][2] = {{0, -1}, {1, -1}, {2, -1}, {3, -1}, {4, -1}, {0, -2}, {1, -2}, {2, -2}, {3, -2}, {0, -3}, {1, -3}, {2, -3}, {0, -4}};
-                        static const int D2[10][2] = {{0, -1}, {1, -1}, {2, -1}, {3, -1}, {0, -2}, {1, -2}, {2, -2}, {0, -3}, {1, -3}, {0, -4}};
-                        static const int D3[14][2] = {{-4, 0}, {-3, 0}, {-2, 0}, {-1, 0}, {-3, -1}, {-2, -1}, {-1, -1}, {0, -1}, {-2, -2}, {-1, -2}, {0, -2}, {-1, -3}, {0, -3}, {0, -4}};
-                        const int (*D[4])[2] = {D0, D1, D2, D3};
+                        float* g6 = cand + 40;
                         for (int t = 0; t < 4; t++) {
+                            const int (*D)[2] = DIRS[t];
                             double* dx = m.dir[t].x.data();
-                            for (int i = 0; i < m.dir[t].n; i++) dx[i] = m.at(x + D[t][i][0], y + D[t][i][1], pl) - base;
+                            double* ex = m.dir2[t].x.data();
+                            for (int i = 0; i < m.dir[t].n; i++) dx[i] = ex[i] = m.at(x + D[i][0], y + D[i][1], pl) - base;
+                            ex[m.dir[t].n] = 0;
                             g5[1 + t] = std::max(-32.f, std::min(287.f, (float)(base + m.dir[t].predict())));
+                            g6[t] = std::max(-32.f, std::min(287.f, (float)(base + m.dir2[t].predict())));
                         }
+                        g6[4] = (g5[1] + g5[2] + g5[3] + g5[4]) * 0.25f;
+                        g6[5] = (g6[0] + g6[1] + g6[2] + g6[3]) * 0.25f;
+                        g6[6] = (g5[1] + g5[4]) * 0.5f;
+                        g6[7] = (g5[2] + g5[3]) * 0.5f;
                         g5[5] = (raw[0] + raw[1] + raw[2]) / 3.f;
                         g5[6] = (float)(2 * W - m.at(x - 2, y, pl) + 2 * N - NN) * 0.5f;
                         g5[7] = (ols_p[3] + ols_p[5]) * 0.5f;
@@ -1047,9 +1074,12 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.fast[0].update(value - m.at(x, y, order[0]));
                     m.fast[1].update(value - m.at(x, y, order[idx - 1]));
                     m.joint.update(value - m.at(x, y, order[0]));
+                    for (auto& o : m.dir) o.update(value - m.at(x, y, order[0]));
+                    for (auto& o : m.dir2) o.update(value - base);
                 } else {
                     m.fast[2].update(value - base);
                     for (auto& o : m.dir) o.update(value - base);
+                    for (auto& o : m.dir2) o.update(value - base);
                 }
                 for (int k = 0; k < NOLS; k++) {
                     m.ols[k][slot[k]].update(value - base);
