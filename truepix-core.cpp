@@ -394,7 +394,7 @@ struct Model {
     std::vector<Counter> tables[NCTX];
     OLS stack;  // least squares over all the candidate predictions
     OLS diff[2];  // least squares on colour differences against the first and the previous plane
-    static const int NDIFF = 12;
+    static const int NDIFF = 24;
     static const int NMIX = 13;
     Mixer mix[NMIX], final_mix;
     APM apm[2];
@@ -799,7 +799,9 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         g4[5] = (float)(Cq + ((W - m.at(x - 1, y, q)) + (N - m.at(x, y - 1, q)) + (NE - m.at(x + 1, y - 1, q)) + (NW - m.at(x - 1, y - 1, q))) * 0.25f);
                         // Least squares on this plane minus the first plane, and minus the previous one.
                         static const int DN[Model::NDIFF][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2},
-                                                                 {1, -2}, {-2, -1}, {2, -1}, {-1, -2}, {-3, 0}, {0, -3}};
+                                                                 {1, -2}, {-2, -1}, {2, -1}, {-1, -2}, {-3, 0}, {0, -3},
+                                                                 {2, -2}, {-2, -2}, {3, -1}, {-3, -1}, {1, -3}, {-1, -3},
+                                                                 {3, -2}, {-3, -2}, {2, -3}, {-2, -3}, {-4, 0}, {0, -4}};
                         for (int t = 0; t < 2; t++) {
                             int r = t == 0 ? g : q;
                             double* dx = m.diff[t].x.data();
