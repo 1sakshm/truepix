@@ -394,7 +394,8 @@ struct Model {
     std::vector<Counter> tables[NCTX];
     OLS stack;  // least squares over all the candidate predictions
     OLS diff[2];  // least squares on colour differences against the first and the previous plane
-    OLS fast[3];  // quickly forgetting fits: two colour differences, or the plane itself for the first plane
+    OLS fast[3];
+    OLS dir[4];   // quickly forgetting fits on directional neighbourhoods, for the first plane  // quickly forgetting fits: two colour differences, or the plane itself for the first plane
     OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
     static const int NMIX = 13;
@@ -470,6 +471,11 @@ struct Model {
         for (auto& o : diff) o.init(NDIFF, 0.999, 8);
         fast[0].init(6, 0.993, 2); fast[1].init(6, 0.993, 2); fast[2].init(12, 0.99, 2);
         joint.init(17, 0.998, 8);
+        {
+            static const int DIR_N[4] = {12, 13, 10, 14};
+            static const double DIR_L[4] = {0.87, 0.93, 0.8, 0.9};
+            for (int i = 0; i < 4; i++) dir[i].init(DIR_N[i], DIR_L[i], 1);
+        }
         mix[0].init(NINPUT, NODES, 2.f / NINPUT);
         mix[1].init(NINPUT, 32 * 16, 2.f / NINPUT);
         mix[2].init(NINPUT, 32 * 4 * 8, 2.f / NINPUT);
@@ -860,10 +866,17 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         double* fx = m.fast[2].x.data();
                         for (int i = 0; i < 12; i++) fx[i] = m.at(x + SN[i][0], y + SN[i][1], pl) - base;
                         g5[0] = std::max(-32.f, std::min(287.f, (float)(base + m.fast[2].predict())));
-                        g5[1] = (float)(N + NE - m.at(x + 1, y - 2, pl) + W - NW) * 0.5f;
-                        g5[2] = (W + N + NE + NW + 2.f * (W + N)) / 6.f;
-                        g5[3] = (float)(NE + (W - NW));
-                        g5[4] = (float)(NW + (N - NNW) + (W - NWW)) * 0.5f + NW * 0.5f - NW * 0.5f;
+                        // Directional neighbourhoods, after paq8px's grey model (rows above 4 are out of reach).
+                        static const int D0[12][2] = {{-3, 0}, {-2, 0}, {-1, 0}, {-2, -1}, {-1, -1}, {0, -1}, {1, -1}, {2, -1}, {-1, -2}, {0, -2}, {1, -2}, {0, -3}};
+                        static const int D1[13][2] = {{0, -1}, {1, -1}, {2, -1}, {3, -1}, {4, -1}, {0, -2}, {1, -2}, {2, -2}, {3, -2}, {0, -3}, {1, -3}, {2, -3}, {0, -4}};
+                        static const int D2[10][2] = {{0, -1}, {1, -1}, {2, -1}, {3, -1}, {0, -2}, {1, -2}, {2, -2}, {0, -3}, {1, -3}, {0, -4}};
+                        static const int D3[14][2] = {{-4, 0}, {-3, 0}, {-2, 0}, {-1, 0}, {-3, -1}, {-2, -1}, {-1, -1}, {0, -1}, {-2, -2}, {-1, -2}, {0, -2}, {-1, -3}, {0, -3}, {0, -4}};
+                        const int (*D[4])[2] = {D0, D1, D2, D3};
+                        for (int t = 0; t < 4; t++) {
+                            double* dx = m.dir[t].x.data();
+                            for (int i = 0; i < m.dir[t].n; i++) dx[i] = m.at(x + D[t][i][0], y + D[t][i][1], pl) - base;
+                            g5[1 + t] = std::max(-32.f, std::min(287.f, (float)(base + m.dir[t].predict())));
+                        }
                         g5[5] = (raw[0] + raw[1] + raw[2]) / 3.f;
                         g5[6] = (float)(2 * W - m.at(x - 2, y, pl) + 2 * N - NN) * 0.5f;
                         g5[7] = (ols_p[3] + ols_p[5]) * 0.5f;
@@ -1036,6 +1049,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.joint.update(value - m.at(x, y, order[0]));
                 } else {
                     m.fast[2].update(value - base);
+                    for (auto& o : m.dir) o.update(value - base);
                 }
                 for (int k = 0; k < NOLS; k++) {
                     m.ols[k][slot[k]].update(value - base);
