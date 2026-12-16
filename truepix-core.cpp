@@ -256,7 +256,8 @@ static const int NCTX = 21;
 static const int NPARAM = 7;
 static const int NOLS = 4;
 static const int NRAW = 11;
-static const int NINPUT = NCTX * 2 + NPARAM + 1;
+static const int NLOCAL = 8;  // distributions scaled by each predictor's own nearby errors
+static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
 
@@ -385,6 +386,9 @@ struct Model {
     APM apm[2];
     float blend[4][8][NRAW];
     float mae[4][16][NPARAM];
+    const struct Params* local = nullptr;
+    std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
+    float& lerr_at(int x, int y, int i) { return lerr[((size_t)((y + 3) % 3) * (w + 2 * PAD) + x + PAD) * NLOCAL + i]; }
     float inputs[NINPUT];
     float second[5];
     int texture_ctx = 0;
@@ -443,6 +447,7 @@ struct Model {
             for (int p = 0; p < c; p++) build_regressors(p, order);
         }
         for (auto& t : tables) t.assign(1 << TABLE_BITS, Counter());
+        lerr.assign((size_t)3 * (w + 2 * PAD) * NLOCAL, 4.f);
         mix[0].init(NINPUT, NODES, 0.12f);
         mix[1].init(NINPUT, 32 * 16, 0.12f);
         mix[2].init(NINPUT, 32 * 4 * 8, 0.12f);
@@ -561,8 +566,8 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
         in[k++] = STRETCH[(int)e->fast >> 4];
         in[k++] = STRETCH[(int)e->slow >> 4];
     }
+    auto masses = [&](const Params& par, int count) {
 #ifdef __AVX2__
-    {
         const __m256 yes = par.mass8(plo1, phi1);
         const __m256 no = phi2 >= plo2 ? par.mass8(plo2, phi2)
                                        : _mm256_max_ps(_mm256_sub_ps(par.mass8(0, 255), yes), _mm256_setzero_ps());
@@ -572,16 +577,18 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
         alignas(32) float out[8];
         _mm_store_ps(out, stretch4(_mm256_castps256_ps128(p)));
         _mm_store_ps(out + 4, stretch4(_mm256_extractf128_ps(p, 1)));
-        for (int i = 0; i < NPARAM; i++) in[k++] = out[i];
-    }
+        for (int i = 0; i < count; i++) in[k++] = out[i];
 #else
-    for (int i = 0; i < NPARAM; i++) {
-        float yes = par.mass(i, plo1, phi1);
-        float no = phi2 >= plo2 ? par.mass(i, plo2, phi2) : std::max(0.f, par.mass(i, 0, 255) - yes);
-        float p = (yes + 1e-7f) / (yes + no + 2e-7f);
-        in[k++] = stretch(clamp_p(p));
-    }
+        for (int i = 0; i < count; i++) {
+            float yes = par.mass(i, plo1, phi1);
+            float no = phi2 >= plo2 ? par.mass(i, plo2, phi2) : std::max(0.f, par.mass(i, 0, 255) - yes);
+            float p = (yes + 1e-7f) / (yes + no + 2e-7f);
+            in[k++] = stretch(clamp_p(p));
+        }
 #endif
+    };
+    masses(par, NPARAM);
+    masses(*m.local, NLOCAL);
     in[k++] = 0.3f;
 
     int nc = std::min(node, 31);
@@ -740,6 +747,17 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 par.mu[6] = blended;
                 float* scale = m.mae[idx][energy];
                 for (int i = 0; i < NPARAM; i++) par.s[i] = std::max(0.15f, scale[i] * 0.72f);
+                Params loc;
+                {
+                    const float mus[NLOCAL] = {ols_p[0], ols_p[1], ols_p[2], ols_p[3], raw[10], raw[3], raw[idx > 0 ? 9 : 6], blended};
+                    for (int i = 0; i < NLOCAL; i++) {
+                        float e = (2 * m.lerr_at(x - 1, y, i) + 2 * m.lerr_at(x, y - 1, i) + m.lerr_at(x - 1, y - 1, i) +
+                                   m.lerr_at(x + 1, y - 1, i) + m.lerr_at(x - 2, y, i) + m.lerr_at(x, y - 2, i)) * 0.125f;
+                        loc.mu[i] = mus[i];
+                        loc.s[i] = 0.6f * e + 0.25f;
+                    }
+                }
+                m.local = &loc;
 
                 u32 pmix = (u32)idx << 28;
                 int rW = W - P, rN = N - P, rNW = NW - P, rNE = NE - P, rWW = WW - P, rNN = NN - P;
@@ -844,6 +862,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 float gain = 0.002f * e / norm * 8.f;
                 for (int i = 0; i < NRAW; i++) bw[i] += gain * d[i];
                 for (int i = 0; i < NPARAM; i++) scale[i] += (std::abs((float)value - par.mu[i]) - scale[i]) * 0.008f;
+                for (int i = 0; i < NLOCAL; i++) m.lerr_at(x, y, i) = std::abs((float)value - loc.mu[i]);
                 done++;
 #ifdef TRUEPIX_WASM
                 if ((done & 0x3fff) == 0) tp_tick(0x4000);
