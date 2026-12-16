@@ -393,6 +393,8 @@ struct Model {
     std::vector<std::vector<int>> reach[NOLS];  // byte offsets of the regressors from the current pixel
     std::vector<Counter> tables[NCTX];
     OLS stack;  // least squares over all the candidate predictions
+    OLS diff[2];  // least squares on colour differences against the first and the previous plane
+    static const int NDIFF = 12;
     static const int NMIX = 13;
     Mixer mix[NMIX], final_mix;
     APM apm[2];
@@ -461,6 +463,7 @@ struct Model {
         for (auto& t : tables) t.assign(1 << TABLE_BITS, Counter());
         lerr.assign((size_t)3 * (w + 2 * PAD) * NLOCAL, 4.f);
         stack.init(NLOCAL - 1, 0.9995, 8);
+        for (auto& o : diff) o.init(NDIFF, 0.999, 8);
         mix[0].init(NINPUT, NODES, 2.f / NINPUT);
         mix[1].init(NINPUT, 32 * 16, 2.f / NINPUT);
         mix[2].init(NINPUT, 32 * 4 * 8, 2.f / NINPUT);
@@ -794,8 +797,17 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         g4[3] = (float)(Cg + NN - m.at(x, y - 2, g));
                         g4[4] = (float)(Cg + ((W - m.at(x - 1, y, g)) + (N - m.at(x, y - 1, g)) + (NE - m.at(x + 1, y - 1, g)) + (NW - m.at(x - 1, y - 1, g))) * 0.25f);
                         g4[5] = (float)(Cq + ((W - m.at(x - 1, y, q)) + (N - m.at(x, y - 1, q)) + (NE - m.at(x + 1, y - 1, q)) + (NW - m.at(x - 1, y - 1, q))) * 0.25f);
-                        g4[6] = (float)(Cg + (W + N) / 2 - (m.at(x - 1, y, g) + m.at(x, y - 1, g)) / 2);
-                        g4[7] = (float)(Cq + WW - m.at(x - 2, y, q));
+                        // Least squares on this plane minus the first plane, and minus the previous one.
+                        static const int DN[Model::NDIFF][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2},
+                                                                 {1, -2}, {-2, -1}, {2, -1}, {-1, -2}, {-3, 0}, {0, -3}};
+                        for (int t = 0; t < 2; t++) {
+                            int r = t == 0 ? g : q;
+                            double* dx = m.diff[t].x.data();
+                            for (int i = 0; i < Model::NDIFF; i++)
+                                dx[i] = m.at(x + DN[i][0], y + DN[i][1], pl) - m.at(x + DN[i][0], y + DN[i][1], r);
+                        }
+                        g4[6] = std::max(-32.f, std::min(287.f, (float)(Cg + m.diff[0].predict())));
+                        g4[7] = std::max(-32.f, std::min(287.f, (float)(Cq + m.diff[1].predict())));
                     } else {
                         int NNE2 = m.at(x + 1, y - 2, pl), NWW = m.at(x - 2, y - 1, pl);
                         g4[0] = (N + NE) * 0.5f;
@@ -965,6 +977,10 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 m.at(x, y, pl) = (u8)value;
                 m.err(x, y, pl) = (short)(value - P);
                 m.stack.update(value - base);
+                if (idx > 0) {
+                    m.diff[0].update(value - m.at(x, y, order[0]));
+                    m.diff[1].update(value - m.at(x, y, order[idx - 1]));
+                }
                 for (int k = 0; k < NOLS; k++) {
                     m.ols[k][slot[k]].update(value - base);
                     m.cv->perr[k][m.index(x, y, pl)] = std::abs((float)value - ols_p[k]);
