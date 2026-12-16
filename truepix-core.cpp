@@ -383,7 +383,8 @@ struct Model {
     std::vector<std::vector<int>> reach[NOLS];  // byte offsets of the regressors from the current pixel
     std::vector<Counter> tables[NCTX];
     OLS stack;  // least squares over all the candidate predictions
-    Mixer mix[6], final_mix;
+    static const int NMIX = 9;
+    Mixer mix[NMIX], final_mix;
     APM apm[2];
     float blend[4][8][NRAW];
     float mae[4][16][NPARAM];
@@ -391,8 +392,8 @@ struct Model {
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
     float& lerr_at(int x, int y, int i) { return lerr[((size_t)((y + 3) % 3) * (w + 2 * PAD) + x + PAD) * NLOCAL + i]; }
     float inputs[NINPUT];
-    float second[6];
-    int texture_ctx = 0, best_ctx = 0;
+    float second[NMIX];
+    int texture_ctx = 0, best_ctx = 0, bright_ctx = 0, errwn_ctx = 0, dir_ctx = 0;
     std::vector<float> bias_sum, bias_count;
     u32 ctx[NCTX];
     Counter* active[NCTX];
@@ -456,7 +457,10 @@ struct Model {
         mix[3].init(NINPUT, 32 * 16, 2.f / NINPUT);
         mix[4].init(NINPUT, 32 * 256, 2.f / NINPUT);
         mix[5].init(NINPUT, 32 * NLOCAL * 16, 2.f / NINPUT);
-        final_mix.init(6, NODES, 0.2f);
+        mix[6].init(NINPUT, 32 * 256, 2.f / NINPUT);
+        mix[7].init(NINPUT, 32 * 256, 2.f / NINPUT);
+        mix[8].init(NINPUT, 32 * 256, 2.f / NINPUT);
+        final_mix.init(NMIX, NODES, 0.2f * 6 / NMIX);
         bias_sum.assign(4 << 12, 0.f);
         bias_count.assign(4 << 12, 0.f);
         apm[0].init(NODES * 16);
@@ -601,16 +605,19 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     m.second[3] = m.mix[3].weigh(in, nc * 16 + m.phase_ctx);
     m.second[4] = m.mix[4].weigh(in, nc * 256 + m.texture_ctx);
     m.second[5] = m.mix[5].weigh(in, nc * NLOCAL * 16 + m.best_ctx);
+    m.second[6] = m.mix[6].weigh(in, nc * 256 + m.bright_ctx);
+    m.second[7] = m.mix[7].weigh(in, nc * 256 + m.errwn_ctx);
+    m.second[8] = m.mix[8].weigh(in, nc * 256 + m.dir_ctx);
 #ifdef __AVX2__
     {
         alignas(16) float squashed[4];
         _mm_store_ps(squashed, squash4(_mm_loadu_ps(m.second)));
         for (int i = 0; i < 4; i++) m.mix[i].pr = squashed[i];
         m.mix[4].pr = squash(m.second[4]);
-        m.mix[5].pr = squash(m.second[5]);
+        for (int i = 5; i < Model::NMIX; i++) m.mix[i].pr = squash(m.second[i]);
     }
 #else
-    for (int i = 0; i < 6; i++) m.mix[i].pr = squash(m.second[i]);
+    for (int i = 0; i < Model::NMIX; i++) m.mix[i].pr = squash(m.second[i]);
 #endif
     float st = m.final_mix.mix(m.second, node);
     float p0 = m.final_mix.pr;  // the same squash of the same value
@@ -623,7 +630,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     if (ENC) m.cost[m.cost_plane][m.cost_phase] -= std::log2((bit ? p16 : 65536 - p16) / 65536.0);
 
     float lr = (float)(0.001 + 0.02 * m.lr_scale);
-    for (int i = 0; i < 6; i++) m.mix[i].update(in, bit, lr);
+    for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, lr);
     m.final_mix.update(m.second, bit, 0.001f);
     m.apm[0].update(bit, 0.02f);
     m.apm[1].update(bit, 0.02f);
@@ -824,6 +831,13 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 m.ctx[11] = hash32(pmix + 12, (x & 7) * 8 + (y & 7) + 64 * e8);
                 m.phase_ctx = phase * 4 + idx;
                 m.texture_ctx = tex;
+                m.bright_ctx = (P >> 4) * 16 + energy;
+                m.errwn_ctx = quant_log((int)(m.lerr_at(x - 1, y, 7) * 2.f)) * 16 + quant_log((int)(m.lerr_at(x, y - 1, 7) * 2.f));
+                {
+                    int horiz = std::abs(W - WW) + std::abs(N - NW) + std::abs(NE - N);
+                    int vert = std::abs(W - NW) + std::abs(N - NN) + std::abs(NE - NNE);
+                    m.dir_ctx = (quant_signed(horiz - vert) & 15) * 16 + quant_log(horiz + vert);
+                }
                 int spread = 0, lowest = 1000, highest = -1000;
                 for (int k = 0; k < NOLS; k++) {
                     int v = round_float(ols_p[k]) - P;
