@@ -253,7 +253,10 @@ struct OLS {
 
 struct Counter {
     u16 fast = 32768, slow = 32768;
-    u16 n = 0;
+    u16 n = 0;  // updates seen (at most 1000) in the low bits; the image model keeps a check above them
+    static const int SEEN_BITS = 10, CHECK_BITS = 6;
+    int seen() const { return n & ((1 << SEEN_BITS) - 1); }
+    u32 check() const { return n >> SEEN_BITS; }
 };
 
 static const int NCTX = 21;
@@ -636,9 +639,27 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     // P(bit = 1) is the mass of [plo1, phi1] within that interval plus [plo2, phi2].
     float* in = m.inputs;
     int k = 0;
+    // Each slot carries a 6-bit check in the top of its count. A context looks in its slot and the
+    // neighbouring one; if neither holds its check, it takes the less used of the two, fresh.
+    u32 checks[NCTX];
     for (int i = 0; i < NCTX; i++) {
-        m.active[i] = &m.tables[i][(m.ctx[i] + (u32)node * 0x9E3779B1u) >> (32 - TABLE_BITS)];
+        const u32 h = m.ctx[i] + (u32)node * 0x9E3779B1u;
+        m.active[i] = &m.tables[i][h >> (32 - TABLE_BITS)];
+        checks[i] = (h >> (32 - TABLE_BITS - Counter::CHECK_BITS)) & ((1u << Counter::CHECK_BITS) - 1);
         __builtin_prefetch(m.active[i], 1);
+    }
+    for (int i = 0; i < NCTX; i++) {
+        Counter* e = m.active[i];
+        if (e->check() != checks[i]) {
+            Counter* o = &m.tables[i][(size_t)(e - m.tables[i].data()) ^ 1];
+            if (o->check() == checks[i]) e = o;
+            else {
+                if (o->seen() < e->seen()) e = o;
+                *e = Counter();
+                e->n = (u16)(checks[i] << Counter::SEEN_BITS);
+            }
+            m.active[i] = e;
+        }
     }
     for (int i = 0; i < NCTX; i++) {
         Counter* e = m.active[i];
@@ -713,7 +734,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     int fast[NCTX], slow[NCTX], seen[NCTX];
     for (int i = 0; i < NCTX; i++) {
         const Counter* e = m.active[i];
-        fast[i] = e->fast; slow[i] = e->slow; seen[i] = e->n;
+        fast[i] = e->fast; slow[i] = e->slow; seen[i] = e->seen();
     }
     const int target = bit ? 65535 : 0;
     for (int i = 0; i < NCTX; i++) {
@@ -723,7 +744,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     for (int i = 0; i < NCTX; i++) {
         Counter* e = m.active[i];
         e->fast = (u16)fast[i]; e->slow = (u16)slow[i];
-        if (seen[i] < 1000) e->n = (u16)(seen[i] + 1);
+        if (seen[i] < 1000) e->n = (u16)(e->n + 1);
     }
     m.decisions++;
     return bit;
