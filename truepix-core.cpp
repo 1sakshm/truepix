@@ -1580,7 +1580,9 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 }
                 {
                     m.nres_at(x, y, pl) = std::max(-2.f, std::min(2.f, ((float)value - net_mu) * inv0 * (1.f / 3.f)));
-                    m.net.train(ref, s0, value, NET_LR);
+                    // Later planes' residuals are smaller and steadier, and their network learns best more slowly.
+                    const float net_lr = idx > 0 ? NET_LR * 0.45f : NET_LR;
+                    m.net.train(ref, s0, value, net_lr);
 #ifndef TRUEPIX_NO_REPLAY
                     // Replay: one more step on a sample from about a row back, so each sample trains twice.
                     {
@@ -1596,7 +1598,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                             const int j = (int)(back % R);
                             std::copy(&m.replay_x[(size_t)j * Net::NI], &m.replay_x[(size_t)j * Net::NI] + Net::NI, m.net.x);
                             m.net.forward();
-                            m.net.train(m.replay_ref[j], m.replay_s0[j], m.replay_val[j], NET_LR);
+                            m.net.train(m.replay_ref[j], m.replay_s0[j], m.replay_val[j], net_lr);
                         }
                     }
 #endif
