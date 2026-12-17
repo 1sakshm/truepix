@@ -372,8 +372,9 @@ static const int BUCKETS = 16;
 
 // Pixels, errors and predictor errors of one tile, shared by the per-plane models. Each plane
 // writes only its own channel, and publishes how many pixels it has finished, so the next plane
-// can follow a few pixels behind on another thread. A plane reads earlier planes only at or
-// before its own position in scan order, so the result never depends on thread timing.
+// can follow about a row behind on another thread. A plane reads earlier planes no further than
+// the pixel below and right of its own, and waits until the previous plane has published that
+// pixel (the previous plane in turn waited for its own), so the result never depends on thread timing.
 struct Canvas {
     int w, h, c, stride;
     std::vector<u8> buf;
