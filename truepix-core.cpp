@@ -602,7 +602,7 @@ struct Model {
     OLS diff[2];  // least squares on colour differences against the first and the previous plane
     OLS fast[3];
     OLS dir[4];   // quickly forgetting fits on directional neighbourhoods (colour differences after the first plane)
-    OLS dir2[4];  // the same at a medium rate, or on raw values plus the first plane's sample  // quickly forgetting fits: two colour differences, or the plane itself for the first plane
+    OLS ahead[2];  // later planes: this plane minus the first, with the first plane's shape around and below
     OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
     static const int NMIX = 14;
@@ -702,12 +702,13 @@ struct Model {
         stack.init(NLOCAL - 1, 0.9995, 8);
         for (auto& o : diff) o.init(NDIFF, 0.999, 8);
         fast[0].init(6, 0.993, 2); fast[1].init(6, 0.993, 2); fast[2].init(12, 0.99, 2);
+        ahead[0].init(29, 0.999, 8);
+        ahead[1].init(13, 0.99, 2);
         joint.init(17, 0.998, 8);
         {
             static const int DIR_N[4] = {12, 13, 10, 14};
             static const double DIR_L[4] = {0.87, 0.93, 0.8, 0.9};
             for (int i = 0; i < 4; i++) dir[i].init(DIR_N[i], DIR_L[i], 1);
-            for (int i = 0; i < 4; i++) dir2[i].init(DIR_N[i] + 1, plane == 0 ? 0.97 : DIR_L[i], 1);
         }
         mix[0].init(NINPUT, NODES, 2.f / NINPUT);
         mix[1].init(NINPUT, 32 * 16, 2.f / NINPUT);
@@ -1266,15 +1267,58 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         for (int t = 0; t < 4; t++) {
                             const int (*D)[2] = DIRS[t];
                             double* dx = m.dir[t].x.data();
-                            double* ex = m.dir2[t].x.data();
                             for (int i = 0; i < m.dir[t].n; i++) {
                                 int v = m.at(x + D[i][0], y + D[i][1], pl);
                                 dx[i] = v - m.at(x + D[i][0], y + D[i][1], g);
-                                ex[i] = v - base;
                             }
-                            ex[m.dir[t].n] = Cg - base;
                             g6[t] = std::max(-32.f, std::min(287.f, (float)(Cg + m.dir[t].predict())));
-                            g6[4 + t] = std::max(-32.f, std::min(287.f, (float)(base + m.dir2[t].predict())));
+                        }
+                        {
+                            // Least squares on this plane minus the first, from the differences above and left
+                            // and the first plane's shape around this pixel, rows below included.
+                            static const int AR[10][2] = {{-1, 0}, {0, -1}, {1, 0}, {0, 1}, {-1, -1}, {1, -1}, {-1, 1}, {1, 1}, {0, 2}, {2, 0}};
+                            static const int QR[6][2] = {{1, 0}, {0, 1}, {-1, 1}, {1, 1}, {-1, 0}, {0, -1}};
+                            double* a0 = m.ahead[0].x.data();
+                            double* a1 = m.ahead[1].x.data();
+                            int k0 = 0, k1 = 0;
+                            for (int i = 0; i < 12; i++) {
+                                double v = m.at(x + DN[i][0], y + DN[i][1], pl) - m.at(x + DN[i][0], y + DN[i][1], g);
+                                a0[k0++] = v;
+                                if (i < 4) a1[k1++] = v;
+                            }
+                            for (int i = 0; i < 10; i++) {
+                                double v = m.at(x + AR[i][0], y + AR[i][1], g) - Cg;
+                                a0[k0++] = v;
+                                if (i < 8) a1[k1++] = v;
+                            }
+                            a0[k0++] = a1[k1++] = idx > 1 ? Cq - Cg : 0;
+                            for (int i = 0; i < 6; i++)
+                                a0[k0++] = idx > 1 ? m.at(x + QR[i][0], y + QR[i][1], q) - m.at(x + QR[i][0], y + QR[i][1], g) : 0;
+                            g6[4] = std::max(-32.f, std::min(287.f, (float)(Cg + m.ahead[0].predict())));
+                            g6[5] = std::max(-32.f, std::min(287.f, (float)(Cg + m.ahead[1].predict())));
+                            // The colour differences of neighbours whose first plane (and previous plane) looks like it
+                            // does here: by the sample alone, and by a small patch that reaches below.
+                            static const int BN[8][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2}, {-2, -1}, {2, -1}};
+                            static const int PT[5][2] = {{0, 0}, {1, 0}, {0, 1}, {-1, 0}, {0, -1}};
+                            float s1 = 0, w1 = 0, s2 = 0, w2 = 0;
+                            for (auto& o : BN) {
+                                const int X = x + o[0], Y = y + o[1];
+                                const float dv = (float)(m.at(X, Y, pl) - m.at(X, Y, g));
+                                float a = (float)(m.at(X, Y, g) - Cg);
+                                float dist = a * a;
+                                if (idx > 1) { float b = (float)(m.at(X, Y, q) - Cq); dist += b * b; }
+                                float wt = 1.f / (1.f + dist);
+                                s1 += wt * dv; w1 += wt;
+                                float pd = 0;
+                                for (auto& t : PT) {
+                                    float u = (float)(m.at(X + t[0], Y + t[1], g) - m.at(x + t[0], y + t[1], g));
+                                    pd += u * u;
+                                }
+                                float wt2 = 1.f / (4.f + pd);
+                                s2 += wt2 * dv; w2 += wt2;
+                            }
+                            g6[6] = Cg + s1 / w1;
+                            g6[7] = Cg + s2 / w2;
                         }
                     } else {
                         int NNE2 = m.at(x + 1, y - 2, pl), NWW = m.at(x - 2, y - 1, pl);
@@ -1623,7 +1667,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     if (idx > 1) m.fast[1].update(value - m.at(x, y, order[idx - 1]));
                     m.joint.update(value - m.at(x, y, order[0]));
                     for (auto& o : m.dir) o.update(value - m.at(x, y, order[0]));
-                    for (auto& o : m.dir2) o.update(value - base);
+                    for (auto& o : m.ahead) o.update(value - m.at(x, y, order[0]));
                 } else {
                     m.fast[2].update(value - base);
                     for (auto& o : m.dir) o.update(value - base);
