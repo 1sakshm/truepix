@@ -1000,6 +1000,19 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                                                 ols_p[4], ols_p[5], (float)W, (float)N, (W + N) * 0.5f, raw[7], raw[8], (float)(2 * NE - m.at(x + 2, y - 2, pl)),
                                                 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
                     std::copy(list, list + NLOCAL, cand);
+                    if (idx > 0) {
+                        // Spatial trends carried over from the first plane: its value here plus the trend's
+                        // difference between this plane and the first, after paq8px's colour model.
+                        int g = order[0], Cg = m.at(x, y, g);
+                        auto G = [&](int dx, int dy) { return (int)m.at(x + dx, y + dy, g); };
+                        cand[8] = (float)(Cg + (2 * N - NN) - (2 * G(0, -1) - G(0, -2)));
+                        cand[9] = (float)(Cg + (2 * W - WW) - (2 * G(-1, 0) - G(-2, 0)));
+                        cand[10] = (float)(Cg + (N + NE - NNE) - (G(0, -1) + G(1, -1) - G(1, -2)));
+                        cand[11] = (float)(Cg + (W + NE - N) - (G(-1, 0) + G(1, -1) - G(0, -1)));
+                        cand[12] = (float)(Cg + (W + N - NW) - (G(-1, 0) + G(0, -1) - G(-1, -1)));
+                        cand[13] = N + (Cg - G(0, -1)) * 0.5f;
+                        cand[23] = W + (Cg - G(-1, 0)) * 0.5f;
+                    }
                     float* g4 = cand + 24;
                     if (idx > 0) {
                         // Fit this plane as a * other + b over the six nearest pixels, then apply it here.
