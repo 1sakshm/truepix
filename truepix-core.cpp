@@ -514,29 +514,62 @@ struct Net {
         }
         for (int i = 0; i < K; i++) cw[i] /= wsum;
     }
-    // One step on the mixture's negative log likelihood of value. For each component, with
-    // responsibility r: d/dmu = -r tanh(z / 2) / s, d/dlog s = r (1 - z tanh(z / 2)), d/dlogit = w - r.
+    // One step on the mixture's negative log likelihood of the sample's bin, as coding sees it:
+    // for each component, with L its mass on [v - 0.5, v + 0.5] (open-ended at 0 and 255) and r its
+    // responsibility, d/dmu = r (f(zb) - f(za)) / (s L), d/dlog s = r (zb f(zb) - za f(za)) / L, d/dlogit = w - r.
     void train(float ref, float s0, int value, float lr) {
         float co[3 * K], cmu[K], cs[K], cw[K];
         dist(ref, s0, co, cmu, cs, cw);
-        float z[K], th[K], ll[K], r[K], g[3 * K];
-        float best = -1e30f, rsum = 0.f;
-        for (int i = 0; i < K; i++) {
-            z[i] = std::max(-30.f, std::min(30.f, ((float)value - cmu[i]) / cs[i]));
-            th[i] = 2.f * squash(z[i]) - 1.f;
-            const float az = std::abs(z[i]);
-            ll[i] = (float)det_log((double)cw[i] / cs[i]) - az - 2.f * (float)det_log(1.0 + det_exp(-(double)az));
-            best = std::max(best, ll[i]);
+        {
+            double ll[K], dmu[K], dls[K], r[K], best = -1e300, rsum = 0;
+            for (int i = 0; i < K; i++) {
+                const double sd = cs[i];
+                const bool lo = value > 0, hi = value < 255;
+                const double za = lo ? (value - 0.5 - cmu[i]) / sd : 0.0;
+                const double zb = hi ? (value + 0.5 - cmu[i]) / sd : 0.0;
+                if ((hi && zb < -15) || (lo && za > 15)) {
+                    // Far in a tail, where F(z) = exp(z) or 1 - F(z) = exp(-z) to double precision.
+                    const bool low_tail = hi && zb < -15;
+                    const double u = lo && hi ? det_exp(-1.0 / sd) : 0.0;
+                    if (low_tail) {
+                        ll[i] = zb + det_log(1.0 - u);
+                        dmu[i] = 1.0 / sd;
+                        dls[i] = (zb - (lo ? za * u : 0.0)) / (1.0 - u);
+                    } else {
+                        ll[i] = -za + det_log(1.0 - u);
+                        dmu[i] = -1.0 / sd;
+                        dls[i] = -(za - (hi ? zb * u : 0.0)) / (1.0 - u);
+                    }
+                    ll[i] += det_log((double)cw[i]);
+                    best = std::max(best, ll[i]);
+                    continue;
+                }
+                // Upper tails: q(z) = 1 - F(z), and density f = F (1 - F).
+                const double qa = lo ? 1.0 / (1.0 + det_exp(za)) : 1.0, qb = hi ? 1.0 / (1.0 + det_exp(zb)) : 0.0;
+                const double fa = lo ? qa * (1.0 - qa) : 0.0, fb = hi ? qb * (1.0 - qb) : 0.0;
+                double L;
+                if (lo && za > 0) L = qa - qb;  // both edges in the upper tail
+                else {
+                    const double Fa = lo ? 1.0 - qa : 0.0, Fb = hi ? 1.0 / (1.0 + det_exp(-zb)) : 1.0;
+                    L = Fb - Fa;
+                }
+                L = std::max(L, 1e-300);
+                dmu[i] = (fb - fa) / (sd * L);
+                dls[i] = ((hi ? zb * fb : 0.0) - (lo ? za * fa : 0.0)) / L;
+                ll[i] = det_log((double)cw[i] * L);
+                best = std::max(best, ll[i]);
+            }
+            for (int i = 0; i < K; i++) { r[i] = det_exp(ll[i] - best); rsum += r[i]; }
+            float g[3 * K];
+            for (int i = 0; i < K; i++) {
+                r[i] /= rsum;
+                g[i] = (float)(r[i] * dmu[i] * s0);
+                g[K + i] = (float)(r[i] * dls[i]);
+                g[2 * K + i] = cw[i] - (float)r[i];
+            }
+            for (int i = 0; i < 3 * K; i++) if (out[i] != co[i]) g[i] = 0.f;
+            backward(g, lr);
         }
-        for (int i = 0; i < K; i++) { r[i] = (float)det_exp(ll[i] - best); rsum += r[i]; }
-        for (int i = 0; i < K; i++) {
-            r[i] /= rsum;
-            g[i] = -r[i] * th[i] * s0 / cs[i];
-            g[K + i] = r[i] * (1.f - z[i] * th[i]);
-            g[2 * K + i] = cw[i] - r[i];
-        }
-        for (int i = 0; i < 3 * K; i++) if (out[i] != co[i]) g[i] = 0.f;
-        backward(g, lr);
     }
 };
 
@@ -578,7 +611,11 @@ struct Model {
     // A second network gives the final mixer one more input: the probability of each decision,
     // from every mixer input plus the decision type, through 32 hidden units.
     static const int NSECOND = NMIX + 2;  // the mixers, the decision network and the network's mixture
+#ifdef XH2
+    static const int NDX = NINPUT + 21 + Net::NH2, NDH = 32;
+#else
     static const int NDX = NINPUT + 21, NDH = 32;
+#endif
     Layer dec1, dec2;
     float dx[NDX], da[NDH], dhid[NDH], dz = 0, dgrad[NDH];
     float second[NSECOND];
@@ -925,6 +962,10 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
         for (int i = 0; i < 21; i++) m.dx[NINPUT + i] = 0.f;
         m.dx[NINPUT + std::min(node >> 2, 19)] = 1.f;  // decision type, and which side of P
         m.dx[NINPUT + 20] = (node >= 2 && ((node < 34 && node >= 18) || (node >= 54))) ? 1.f : -1.f;
+#ifdef XH2
+        // The pixel network's last hidden layer: features of the neighbourhood it learned.
+        std::copy(m.net.h2, m.net.h2 + Net::NH2, m.dx + NINPUT + 21);
+#endif
         m.dec1.forward(m.dx, m.da);
         for (int j = 0; j < Model::NDH; j++) m.dhid[j] = Net::leaky(m.da[j]);
         m.dec2.forward(m.dhid, &m.dz);
