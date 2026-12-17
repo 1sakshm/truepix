@@ -380,6 +380,7 @@ struct Canvas {
     std::vector<short> errs;
     std::vector<float> perr[NOLS];
     std::vector<float> nres;  // the network's scaled errors
+    std::vector<float> spent;  // what each sample cost the whole model, in nats
     std::atomic<long> progress[4];
     void init(int width, int height, int channels) {
         w = width; h = height; c = channels;
@@ -388,6 +389,7 @@ struct Canvas {
         errs.assign((size_t)(h + 2 * PAD) * stride, 0);
         for (auto& e : perr) e.assign((size_t)(h + 2 * PAD) * stride, 0.f);
         nres.assign((size_t)(h + 2 * PAD) * stride, 0.f);
+        spent.assign((size_t)(h + 2 * PAD) * stride, 0.f);
         for (auto& p : progress) p.store(0);
     }
     u8& at(int x, int y, int p) { return buf[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
@@ -467,7 +469,7 @@ struct Layer {
 struct Net {
     // Outputs: for each of K logistic components a centre, a log width and a weight logit.
     static const int K = 3;
-    static const int NI = 144, NH = 128, NH2 = 32, NO = 3 * K;
+    static const int NI = 150, NH = 128, NH2 = 32, NO = 3 * K;
     Layer layer[3];
     float x[NI], a1[NH], h1[NH], a2[NH2], h2[NH2], out[NO], g1[NH], g2[NH2];
     void init(u32 seed) {
@@ -605,6 +607,8 @@ struct Model {
     Net net;
     float lscale[NLOCAL];  // learned width factor for each local distribution
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
+    float sample_cost = 0;
+    float& spent_at(int x, int y, int p) { return cv->spent[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
     float& nres_at(int x, int y, int p) { return cv->nres[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
     float& lerr_at(int x, int y, int i) { return lerr[((size_t)((y + 3) % 3) * (w + 2 * PAD) + x + PAD) * NLOCAL + i]; }
     float inputs[NINPUT];
@@ -986,6 +990,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     u32 p16 = (u32)(clamp_p(p) * 65536.f);
     p16 = std::min<u32>(65535 - 16, std::max<u32>(16, p16));
     bit = coder.code<ENC>(bit, p16);
+    m.sample_cost -= (float)det_log((bit ? p16 : 65536 - p16) * (1.0 / 65536));
     if (ENC) m.cost[m.cost_plane][m.cost_phase] -= std::log2((bit ? p16 : 65536 - p16) / 65536.0);
 
     for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, m.mix[i].rate(0.001f, 0.004f));
@@ -1311,6 +1316,10 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     nx[k++] = (float)det_log(s0) * 0.5f;
                     nx[k++] = ref * (1.f / 128.f) - 1.f;
                     nx[k++] = energy * (1.f / 8.f) - 1.f;
+                    // What the whole model spent on the neighbours, and here in the previous plane.
+                    for (auto& o : {std::make_pair(-1, 0), std::make_pair(0, -1), std::make_pair(-1, -1), std::make_pair(1, -1), std::make_pair(-2, 0), std::make_pair(0, -2)})
+                        nx[k++] = m.spent_at(x + o.first, y + o.second, pl) * 0.25f - 0.5f;
+                    nx[k++] = idx > 0 ? m.spent_at(x, y, order[idx - 1]) * 0.25f - 0.5f : 0.f;
                     while (k < Net::NI) nx[k++] = 0.f;
                     m.net.forward();
                 }
@@ -1435,6 +1444,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 }
                 int value = ENC ? src->data[(y * w + x) * c + pl] : 0;
                 m.cost_plane = idx;
+                m.sample_cost = 0.f;
                 m.cost_phase = phase;
                 m.samples[idx][phase]++;
                 int bit;
@@ -1479,6 +1489,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 }
 
                 m.at(x, y, pl) = (u8)value;
+                m.spent_at(x, y, pl) = std::min(m.sample_cost, 16.f);
                 m.err(x, y, pl) = (short)(value - P);
                 m.stack.update(value - base);
                 if (idx > 0) {
