@@ -259,12 +259,13 @@ struct Counter {
     u32 check() const { return n >> SEEN_BITS; }
 };
 
-static const int NCTX = 21;
+static const int NCTX = 23;
 static const int NPARAM = 7;
 static const int NOLS = 6;
-static const int NRAW = 13;
+static const int NRAW = 14;  // the last is the network's
 static const int NLOCAL = 48;  // distributions scaled by each predictor's own nearby errors
-static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1;
+static const int NNET = 8;  // distributions from the network
+static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
 
@@ -378,6 +379,7 @@ struct Canvas {
     std::vector<u8> buf;
     std::vector<short> errs;
     std::vector<float> perr[NOLS];
+    std::vector<float> nres;  // the network's scaled errors
     std::atomic<long> progress[4];
     void init(int width, int height, int channels) {
         w = width; h = height; c = channels;
@@ -385,9 +387,111 @@ struct Canvas {
         buf.assign((size_t)(h + 2 * PAD) * stride, 0);
         errs.assign((size_t)(h + 2 * PAD) * stride, 0);
         for (auto& e : perr) e.assign((size_t)(h + 2 * PAD) * stride, 0.f);
+        nres.assign((size_t)(h + 2 * PAD) * stride, 0.f);
         for (auto& p : progress) p.store(0);
     }
     u8& at(int x, int y, int p) { return buf[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
+};
+
+
+// A small online neural network per plane: a one-hidden-layer perceptron that reads the candidate
+// predictions, their nearby errors and the neighbourhood, all relative to the blend and scaled by its
+// nearby error, and outputs the location and width of a logistic distribution for the sample. It is
+// trained by gradient descent on the logistic's negative log likelihood as coding proceeds. Sums run
+// in a fixed order (the inner loops are element-wise over hidden units), so every build agrees.
+static const float NET_LR = 0.0003f, NET_BETA = 0.001f;
+// One fully connected layer, w[i * no + j], whose last input is a constant 1. Steps are scaled per
+// input and per output by running root mean squares, an inexpensive stand-in for Adam.
+struct Layer {
+    int ni = 0, no = 0;
+    std::vector<float> w, vin, vg, scaled_g;
+    void init(int inputs, int outputs, u32 seed, bool zero, float vg0) {
+        ni = inputs + 1; no = outputs;
+        w.assign((size_t)ni * no, 0.f);
+        vin.assign(ni, 0.1f); vin[ni - 1] = 1.f;
+        vg.assign(no, vg0);
+        scaled_g.assign(no, 0.f);
+        if (zero) return;
+        // Uniform with variance 1 / inputs; the range comes from a table-free square root.
+        const float range = (float)std::sqrt(3.0 / inputs);
+        u32 r = seed * 2654435761u + 12345u;
+        for (int i = 0; i < ni - 1; i++)
+            for (int j = 0; j < no; j++) {
+                r = r * 1664525u + 1013904223u;
+                w[(size_t)i * no + j] = ((float)(r >> 8) / 16777216.f * 2.f - 1.f) * range;
+            }
+    }
+    // x has ni - 1 entries.
+    void forward(const float* x, float* out) const {
+        const float* bias = &w[(size_t)(ni - 1) * no];
+        for (int j = 0; j < no; j++) out[j] = bias[j];
+        for (int i = 0; i < ni - 1; i++) {
+            const float xi = x[i];
+            if (xi == 0.f) continue;
+            const float* row = &w[(size_t)i * no];
+            for (int j = 0; j < no; j++) out[j] += row[j] * xi;
+        }
+    }
+    // gx[i] = sum over j of w[i][j] g[j], before the update.
+    void backprop(const float* g, float* gx) const {
+        for (int i = 0; i < ni - 1; i++) {
+            const float* row = &w[(size_t)i * no];
+            float s = 0.f;
+            for (int j = 0; j < no; j++) s += row[j] * g[j];
+            gx[i] = s;
+        }
+    }
+    void update(const float* x, const float* g, float lr) {
+        const float b = NET_BETA, keep = 1.f - NET_BETA;
+        for (int j = 0; j < no; j++) {
+            vg[j] = keep * vg[j] + b * g[j] * g[j];
+            scaled_g[j] = g[j] / std::sqrt(vg[j] + 1e-8f) * lr;
+        }
+        for (int i = 0; i < ni; i++) {
+            const float xi = i == ni - 1 ? 1.f : x[i];
+            if (xi == 0.f) continue;
+            if (i < ni - 1) vin[i] = keep * vin[i] + b * xi * xi;
+            const float xs = xi / std::sqrt(vin[i] + 1e-4f);
+            float* row = &w[(size_t)i * no];
+            for (int j = 0; j < no; j++) row[j] -= scaled_g[j] * xs;
+        }
+    }
+};
+
+// A small online neural network per plane: a perceptron with leaky rectified hidden units that
+// reads the candidate predictions, their nearby errors, the neighbourhood and its own recent
+// errors, all relative to the blend and scaled by its nearby error, and outputs the location and
+// width of a logistic distribution for the sample. It is trained by gradient descent on the
+// logistic's negative log likelihood as coding proceeds. Sums run in a fixed order (the vector
+// loops are element-wise over units), so every build agrees.
+struct Net {
+    static const int NI = 144, NH = 128, NH2 = 32, NO = 2;
+    Layer layer[3];
+    float x[NI], a1[NH], h1[NH], a2[NH2], h2[NH2], out[NO], g1[NH], g2[NH2];
+    void init(u32 seed) {
+        layer[0].init(NI, NH, seed, false, 0.01f);
+        layer[1].init(NH, NH2, seed + 7, false, 0.01f);
+        layer[2].init(NH2, NO, 0, true, 1.f);
+        for (auto& v : x) v = 0.f;
+    }
+    static float leaky(float v) { return v > 0.f ? v : 0.01f * v; }
+    void forward() {
+        layer[0].forward(x, a1);
+        for (int j = 0; j < NH; j++) h1[j] = leaky(a1[j]);
+        layer[1].forward(h1, a2);
+        for (int j = 0; j < NH2; j++) h2[j] = leaky(a2[j]);
+        layer[2].forward(h2, out);
+    }
+    // g: gradient of the loss with respect to each output.
+    void backward(const float* g, float lr) {
+        layer[2].backprop(g, g2);
+        for (int j = 0; j < NH2; j++) g2[j] = a2[j] > 0.f ? g2[j] : 0.01f * g2[j];
+        layer[1].backprop(g2, g1);
+        for (int j = 0; j < NH; j++) g1[j] = a1[j] > 0.f ? g1[j] : 0.01f * g1[j];
+        layer[2].update(h2, g, lr);
+        layer[1].update(h1, g2, lr);
+        layer[0].update(x, g1, lr);
+    }
 };
 
 struct Model {
@@ -406,17 +510,27 @@ struct Model {
     OLS dir2[4];  // the same at a medium rate, or on raw values plus the first plane's sample  // quickly forgetting fits: two colour differences, or the plane itself for the first plane
     OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
-    static const int NMIX = 13;
+    static const int NMIX = 14;
     Mixer mix[NMIX], final_mix;
     APM apm[2];
     float blend[4][8][NRAW];
     float mae[4][16][NPARAM];
     const struct Params* local = nullptr;  // NLOCAL / 8 of them
+    const struct Params* netp = nullptr;
+    Net net;
     float lscale[NLOCAL];  // learned width factor for each local distribution
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
+    float& nres_at(int x, int y, int p) { return cv->nres[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
     float& lerr_at(int x, int y, int i) { return lerr[((size_t)((y + 3) % 3) * (w + 2 * PAD) + x + PAD) * NLOCAL + i]; }
     float inputs[NINPUT];
-    float second[NMIX];
+    // A second network gives the final mixer one more input: the probability of each decision,
+    // from every mixer input plus the decision type, through 32 hidden units.
+    static const int NSECOND = NMIX + 1;
+    static const int NDX = NINPUT + 21, NDH = 32;
+    Layer dec1, dec2;
+    float dx[NDX], da[NDH], dhid[NDH], dz = 0, dgrad[NDH];
+    float second[NSECOND];
+    int net_ctx = 0;  // the network's location relative to P, and its width
     int texture_ctx = 0, best_ctx = 0, bright_ctx = 0, errwn_ctx = 0, dir_ctx = 0, pos_ctx = 0, errd_ctx = 0, spread_ctx = 0, prev_ctx = 0;
     std::vector<float> bias_sum, bias_count;
     u32 ctx[NCTX];
@@ -493,14 +607,18 @@ struct Model {
         mix[5].init(NINPUT, 32 * NLOCAL * 16, 2.f / NINPUT);
         mix[6].init(NINPUT, 32 * 256, 2.f / NINPUT);
         mix[7].init(NINPUT, 32 * 256, 2.f / NINPUT);
-        for (int i = 8; i < NMIX; i++) mix[i].init(NINPUT, 32 * 256, 2.f / NINPUT);
-        final_mix.init(NMIX, NODES, 0.2f * 6 / NMIX);
+        for (int i = 8; i < 13; i++) mix[i].init(NINPUT, 32 * 256, 2.f / NINPUT);
+        mix[13].init(NINPUT, 32 * 512, 2.f / NINPUT);  // selected by net_ctx
+        final_mix.init(NSECOND, NODES, 0.2f * 6 / NMIX);
+        dec1.init(NDX, NDH, plane + 101, false, 0.01f);
+        dec2.init(NDH, 1, 0, true, 1.f);
+        for (auto& v : dx) v = 0.f;
 #ifndef TRUEPIX_NO_PRIOR
         // Start the mixers from weights learned on photos, rather than from scratch. Alpha planes
         // have no table. Every mixer's weight sets for a decision type start from the dense one's,
         // then (below) from their own learned average where the table has one.
         if ((c <= 2 && plane == 0) || (c >= 3 && plane < 3)) {
-            static_assert(PRIOR_SIZE == NODES * NINPUT + NODES * NMIX, "truepix-prior.h is stale: run benchmarks/make_prior.py");
+            static_assert(PRIOR_SIZE == NODES * NINPUT + NODES * NSECOND, "truepix-prior.h is stale: run benchmarks/make_prior.py");
             const int16_t* table = PRIOR[c >= 3 ? plane : 0];
             const float unit = 1.f / PRIOR_SCALE;
             for (int i = 0; i < NMIX; i++) {
@@ -510,9 +628,10 @@ struct Model {
                     for (int k = 0; k < NINPUT; k++) mix[i].w[(size_t)sel * NINPUT + k] = row[k] * unit;
                 }
             }
-            for (int k = 0; k < NODES * NMIX; k++) final_mix.w[k] = table[NODES * NINPUT + k] * unit;
+            for (int k = 0; k < NODES * NSECOND; k++) final_mix.w[k] = table[NODES * NINPUT + k] * unit;
         }
 #endif
+        net.init(plane + 1);
         bias_sum.assign(4 << 12, 0.f);
         bias_count.assign(4 << 12, 0.f);
         apm[0].init(NODES * 16);
@@ -689,6 +808,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     };
     masses(par, NPARAM);
     for (int g = 0; g < NLOCAL / 8; g++) masses(m.local[g], 8);
+    masses(*m.netp, 8);
     in[k++] = 0.3f;
 
     int nc = std::min(node, 31);
@@ -705,6 +825,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     m.second[10] = m.mix[10].weigh(in, nc * 256 + m.errd_ctx);
     m.second[11] = m.mix[11].weigh(in, nc * 256 + m.spread_ctx);
     m.second[12] = m.mix[12].weigh(in, nc * 256 + m.prev_ctx);
+    m.second[13] = m.mix[13].weigh(in, nc * 512 + m.net_ctx);
 #ifdef __AVX2__
     {
         alignas(16) float squashed[4];
@@ -716,6 +837,17 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
 #else
     for (int i = 0; i < Model::NMIX; i++) m.mix[i].pr = squash(m.second[i]);
 #endif
+    {
+        std::copy(in, in + NINPUT, m.dx);
+        for (int i = 0; i < 21; i++) m.dx[NINPUT + i] = 0.f;
+        m.dx[NINPUT + std::min(node >> 2, 19)] = 1.f;  // decision type, and which side of P
+        m.dx[NINPUT + 20] = (node >= 2 && ((node < 34 && node >= 18) || (node >= 54))) ? 1.f : -1.f;
+        m.dec1.forward(m.dx, m.da);
+        for (int j = 0; j < Model::NDH; j++) m.dhid[j] = Net::leaky(m.da[j]);
+        m.dec2.forward(m.dhid, &m.dz);
+        m.dz = std::max(-14.f, std::min(14.f, m.dz));
+        m.second[Model::NMIX] = m.dz;
+    }
     float st = m.final_mix.mix(m.second, node);
     float p0 = m.final_mix.pr;  // the same squash of the same value
     float a0 = m.apm[0].refine(st, node * 16 + energy);
@@ -728,6 +860,13 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
 
     for (int i = 0; i < Model::NMIX; i++) m.mix[i].update(in, bit, m.mix[i].rate(0.001f, 0.004f));
     m.final_mix.update(m.second, bit, 0.00025f);
+    {
+        float g = squash(m.dz) - (float)bit;
+        m.dec2.backprop(&g, m.dgrad);
+        for (int j = 0; j < Model::NDH; j++) m.dgrad[j] = m.da[j] > 0.f ? m.dgrad[j] : 0.01f * m.dgrad[j];
+        m.dec2.update(m.dhid, &g, NET_LR);
+        m.dec1.update(m.dx, m.dgrad, NET_LR);
+    }
     m.apm[0].update(bit, 0.01f);
     m.apm[1].update(bit, 0.01f);
     // Done in arrays so the divisions run side by side.
@@ -995,14 +1134,62 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     raw[11] = std::max(-32.f, std::min(287.f, (float)(m.stack.predict() + base)));
                     raw[12] = gsum / gw;
                 }
+                float es[NLOCAL];
+                for (int i = 0; i < NLOCAL; i++)
+                    es[i] = (2 * m.lerr_at(x - 1, y, i) + 2 * m.lerr_at(x, y - 1, i) + m.lerr_at(x - 1, y - 1, i) +
+                             m.lerr_at(x + 1, y - 1, i) + m.lerr_at(x - 2, y, i) + m.lerr_at(x, y - 2, i)) * 0.125f;
                 float* bw = m.blend[idx][e8];
                 float blended = (float)base, norm = 1.f;
                 float d[NRAW];
-                for (int i = 0; i < NRAW; i++) {
+                for (int i = 0; i < NRAW - 1; i++) {
                     d[i] = raw[i] - (float)base;
                     blended += bw[i] * d[i];
                     norm += d[i] * d[i];
                 }
+                const float ref = std::max(0.f, std::min(255.f, blended));
+                // The network's view, relative to the blend and in units of its nearby error.
+                float s0 = 0.75f * es[7] + 0.3f, inv0 = 1.f / s0;
+                {
+                    float* nx = m.net.x;
+                    int k = 0;
+                    auto rel = [&](float v) { return std::max(-6.f, std::min(6.f, (v - ref) * inv0)) * (1.f / 3.f); };
+                    nx[k++] = 1.f;
+                    // Candidates, their nearby errors, neighbours, errors of the blend and of the network itself.
+                    for (int i = 0; i < NLOCAL; i++) nx[k++] = i == 7 ? 0.f : rel(cand[i]);
+                    for (int i = 0; i < NLOCAL; i++) nx[k++] = (float)det_log((es[i] + 0.3f) * inv0) * 0.5f;
+                    for (int v : {W, N, NW, NE, WW, NN, (int)m.at(x + 1, y - 2, pl), (int)m.at(x - 2, y - 1, pl), (int)m.at(x + 2, y - 1, pl)}) nx[k++] = rel((float)v);
+                    for (int v : {e_w, e_n, e_ne, e_nw, prev_e}) nx[k++] = std::max(-6.f, std::min(6.f, v * inv0)) * (1.f / 3.f);
+                    for (int v : {(int)m.at(x - 3, y, pl), (int)m.at(x, y - 3, pl), (int)m.at(x - 2, y - 2, pl), (int)m.at(x + 2, y - 2, pl),
+                                  (int)m.at(x - 1, y - 2, pl), (int)m.at(x + 3, y - 1, pl)}) nx[k++] = rel((float)v);
+                    {
+                        static const int NO12[12][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2}, {-3, 0}, {-2, -1}, {2, -1}, {-1, -2}, {1, -2}, {0, -3}};
+                        for (auto& o : NO12) nx[k++] = m.nres_at(x + o[0], y + o[1], pl);
+                        if (idx > 0) {
+                            int q = order[idx - 1];
+                            for (int o = 0; o < 4; o++) nx[k++] = m.nres_at(x + NO12[o][0], y + NO12[o][1], q);
+                            nx[k++] = m.nres_at(x, y, q);
+                            nx[k++] = idx > 1 ? m.nres_at(x, y, order[0]) : 0.f;
+                        } else for (int i = 0; i < 6; i++) nx[k++] = 0.f;
+                    }
+                    if (idx > 0) {
+                        int q = order[idx - 1];
+                        for (int v : {(int)m.err(x - 1, y, q), (int)m.err(x, y - 1, q), (int)m.err(x + 1, y - 1, q), idx > 1 ? (int)m.err(x, y, order[0]) : 0})
+                            nx[k++] = std::max(-6.f, std::min(6.f, v * inv0)) * (1.f / 3.f);
+                    } else for (int i = 0; i < 4; i++) nx[k++] = 0.f;
+                    nx[k++] = (float)det_log(s0) * 0.5f;
+                    nx[k++] = ref * (1.f / 128.f) - 1.f;
+                    nx[k++] = energy * (1.f / 8.f) - 1.f;
+                    while (k < Net::NI) nx[k++] = 0.f;
+                    m.net.forward();
+                }
+                float net_o0 = std::max(-12.f, std::min(12.f, m.net.out[0])), net_o1 = std::max(-3.f, std::min(3.f, m.net.out[1]));
+                float net_mu = std::max(-16.f, std::min(271.f, ref + s0 * net_o0));
+                float net_s = std::max(0.12f, s0 * (float)det_exp(net_o1));
+                raw[NRAW - 1] = net_mu;
+                d[NRAW - 1] = net_mu - (float)base;
+                // Only the first plane takes the network into its blend: later planes lost by it.
+                if (idx == 0) blended += bw[NRAW - 1] * d[NRAW - 1];
+                norm += d[NRAW - 1] * d[NRAW - 1];
                 u32 tex_bias = ((W > blended) | (N > blended) << 1 | (NW > blended) << 2 | (NE > blended) << 3 |
                                 (WW > blended) << 4 | (NN > blended) << 5 | (e_w > 0) << 6 | (e_n > 0) << 7);
                 int bias_slot = idx << 12 | (int)tex_bias << 4 | energy;
@@ -1017,7 +1204,6 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 float* scale = m.mae[idx][energy];
                 for (int i = 0; i < NPARAM; i++) par.s[i] = std::max(0.15f, scale[i] * 0.72f);
                 Params loc[NLOCAL / 8];
-                float es[NLOCAL];
                 {
                     float mus[NLOCAL];
                     std::copy(cand, cand + NLOCAL, mus);
@@ -1025,16 +1211,24 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     float best_e = 0;
                     int best_i = 0;
                     for (int i = 0; i < NLOCAL; i++) {
-                        float e = (2 * m.lerr_at(x - 1, y, i) + 2 * m.lerr_at(x, y - 1, i) + m.lerr_at(x - 1, y - 1, i) +
-                                   m.lerr_at(x + 1, y - 1, i) + m.lerr_at(x - 2, y, i) + m.lerr_at(x, y - 2, i)) * 0.125f;
+                        const float e = es[i];
                         loc[i / 8].mu[i % 8] = mus[i];
                         loc[i / 8].s[i % 8] = m.lscale[i] * e + 0.25f;
-                        es[i] = e;
                         if (i == 0 || e < best_e) { best_e = e; best_i = i; }
                     }
                     m.best_ctx = best_i * 16 + quant_log((int)(best_e * 4.f));
                 }
                 m.local = loc;
+                // The network's distribution at several widths, and its width around the blend.
+                Params netp;
+                {
+                    static const float SC[8] = {1.f, 0.6f, 1.6f, 1.f, 0.35f, 2.5f, 1.f, 1.f};
+                    for (int i = 0; i < 8; i++) { netp.mu[i] = net_mu; netp.s[i] = std::max(0.12f, net_s * SC[i]); }
+                    netp.mu[3] = blended;
+                    netp.mu[6] = 0.5f * (net_mu + blended);
+                    netp.s[7] = std::max(0.12f, m.lscale[7] * es[7] + 0.25f);
+                }
+                m.netp = &netp;
 
                 u32 pmix = (u32)idx << 28;
                 int rW = W - P, rN = N - P, rNW = NW - P, rNE = NE - P, rWW = WW - P, rNN = NN - P;
@@ -1092,6 +1286,13 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.ctx[20] = hash32(hash32(pmix + 21, d + dW * 1024 + (u32)dN * (1u << 20)), known);
                 }
 
+                {
+                    int dq = std::max(-15, std::min(15, round_float((net_mu - P) * 2.f))) + 16;
+                    int sq = quant_log((int)(net_s * 4.f));
+                    m.net_ctx = dq * 16 + sq;
+                    m.ctx[21] = hash32(pmix + 22, m.net_ctx);
+                    m.ctx[22] = hash32(hash32(pmix + 23, dq * 16 + quant_log((int)(s0 * 4.f))), tex & 15);
+                }
                 int value = ENC ? src->data[(y * w + x) * c + pl] : 0;
                 m.cost_plane = idx;
                 m.cost_phase = phase;
@@ -1155,6 +1356,16 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 for (int k = 0; k < NOLS; k++) {
                     m.ols[k][slot[k]].update(value - base);
                     m.cv->perr[k][m.index(x, y, pl)] = std::abs((float)value - ols_p[k]);
+                }
+                {
+                    // Logistic negative log likelihood: d/dmu = -tanh(z / 2) / s, d/dlog s = 1 - z tanh(z / 2).
+                    float z = ((float)value - net_mu) / net_s;
+                    float th = 2.f * squash(std::max(-30.f, std::min(30.f, z))) - 1.f;
+                    float g[2] = {-th * s0 / net_s, 1.f - z * th};
+                    m.nres_at(x, y, pl) = std::max(-2.f, std::min(2.f, ((float)value - net_mu) * inv0 * (1.f / 3.f)));
+                    if (m.net.out[0] != net_o0) g[0] = 0.f;
+                    if (m.net.out[1] != net_o1) g[1] = 0.f;
+                    m.net.backward(g, NET_LR);
                 }
                 float e = (float)value - blended;
                 m.bias_sum[bias_slot] += e;

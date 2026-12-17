@@ -12,6 +12,7 @@ blend, the error scales and the local width factors. Grey images share the first
 their first plane is coded exactly like RGB's.
 """
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -26,9 +27,23 @@ URL = "https://huggingface.co/datasets/mAiello00/DIV2K/resolve/main/DIV2K_train_
 SCALE = 4096  # weights are stored as round(w * SCALE), so they come back exactly on any build
 
 
-# The model's layout (truepix-core.cpp); the codec's static_asserts catch a mismatch.
-NCTX, NPARAM, NLOCAL, NRAW, NODES, NMIX = 21, 7, 48, 13, 80, 13
-NINPUT = NCTX * 2 + NPARAM + NLOCAL + 1
+
+
+def layout():
+    """The model's sizes, read from truepix-core.cpp so this script never goes stale."""
+    src = (ROOT / "truepix-core.cpp").read_text()
+    values = {}
+    for name in ("NCTX", "NPARAM", "NLOCAL", "NNET", "NRAW", "NODES", "NMIX"):
+        found = re.findall(rf"static const int {name} = (\d+);", src)
+        if len(found) != 1:
+            raise SystemExit(f"make_prior.py: expected one definition of {name} in truepix-core.cpp, found {len(found)}")
+        values[name] = int(found[0])
+    return values
+
+
+L = layout()
+NCTX, NPARAM, NLOCAL, NNET, NRAW, NODES, NMIX = (L[k] for k in ("NCTX", "NPARAM", "NLOCAL", "NNET", "NRAW", "NODES", "NMIX"))
+NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1  # must match NINPUT in truepix-core.cpp; its static_asserts check
 PARTS = [("MIX", (NMIX - 1) * 32 * NINPUT), ("BLEND", 4 * 8 * NRAW), ("MAE", 4 * 16 * NPARAM),
          ("LSCALE", NLOCAL)]
 
