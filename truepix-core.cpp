@@ -520,6 +520,17 @@ struct NetT {
         for (auto& v : x) v = 0.f;
     }
     static float leaky(float v) { return v > 0.f ? v : 0.01f * v; }
+    // Every learned value, in a fixed order: the weights and the running mean squares of each layer.
+    template <class F> void each_value(F f) {
+        Layer* ls[4] = {&layer[0], nm ? &mid : nullptr, &layer[1], &layer[2]};
+        for (Layer* l : ls) {
+            if (!l) continue;
+            f(l->w.data(), l->w.size());
+            f(l->vin.data(), l->vin.size());
+            f(l->vg.data(), l->vg.size());
+        }
+    }
+    size_t value_count() { size_t n = 0; each_value([&](float*, size_t k) { n += k; }); return n; }
     void forward() {
         layer[0].forward(x, a1);
         for (int j = 0; j < NH; j++) h1[j] = leaky(a1[j]);
@@ -795,6 +806,16 @@ struct Model {
 #endif
         net.init(plane + 1, plane == 0 ? NET_NH0 : 128, plane == 0 ? NET_NH20 : Net::NH2, plane == 0 ? NET_NM0 : 0);
         net2.init(plane + 51);
+        if (const char* from = getenv("TRUEPIX_NETINIT")) {  // experiment: start the networks from saved values
+            std::string path = std::string(from) + "." + std::to_string(c) + "." + std::to_string(plane);
+            if (FILE* f = fopen(path.c_str(), "rb")) {
+                size_t got = 0, want = net.value_count() + net2.value_count();
+                net.each_value([&](float* v, size_t k) { got += fread(v, sizeof(float), k, f); });
+                net2.each_value([&](float* v, size_t k) { got += fread(v, sizeof(float), k, f); });
+                fclose(f);
+                if (got != want) { fprintf(stderr, "bad network file %s\n", path.c_str()); exit(1); }
+            }
+        }
         {
             const int R = w + 16;
             replay_x.assign((size_t)R * Net::NI, 0.f);
@@ -1510,6 +1531,9 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                             if (!seen) x2[k2++] = m.nres_at(x + o[0], y + o[1], pl);
                         }
 #endif
+#ifdef NET1_WIN_FIRST
+                        if (idx > 0) for (int i = 0; i < k2; i++) x2[i] = 0.f;
+#endif
                         k += k2;
                     }
 #endif
@@ -2042,6 +2066,13 @@ static std::vector<u8> encode_mode(const Image& im, int mode, std::vector<signed
             fwrite(m->blend, sizeof(float), sizeof(m->blend) / sizeof(float), f);
             fwrite(m->mae, sizeof(float), sizeof(m->mae) / sizeof(float), f);
             fwrite(m->lscale, sizeof(float), NLOCAL, f);
+            fclose(f);
+        }
+        if (const char* dump = getenv("TRUEPIX_NETDUMP")) {  // save the networks' learned values
+            std::string path = std::string(dump) + "." + std::to_string(im.c) + "." + std::to_string(idx);
+            FILE* f = fopen(path.c_str(), "wb");
+            m->net.each_value([&](float* v, size_t k) { fwrite(v, sizeof(float), k, f); });
+            m->net2.each_value([&](float* v, size_t k) { fwrite(v, sizeof(float), k, f); });
             fclose(f);
         }
         if (idx == 0 && mode >= 1) code_deltas<true>(coder, *delta, im.w, im.h);
