@@ -497,6 +497,47 @@ struct Net {
         layer[1].update(h1, g2, lr);
         layer[0].update(x, g1, lr);
     }
+    // The mixture from the outputs: clamped outputs co, centres, widths and weights.
+    void dist(float ref, float s0, float* co, float* cmu, float* cs, float* cw) const {
+        for (int i = 0; i < K; i++) {
+            co[i] = std::max(-12.f, std::min(12.f, out[i]));
+            co[K + i] = std::max(-3.f, std::min(3.f, out[K + i]));
+            co[2 * K + i] = std::max(-8.f, std::min(8.f, out[2 * K + i]));
+        }
+        float top = co[2 * K], wsum = 0.f;
+        for (int i = 1; i < K; i++) top = std::max(top, co[2 * K + i]);
+        for (int i = 0; i < K; i++) {
+            cmu[i] = std::max(-16.f, std::min(271.f, ref + s0 * co[i]));
+            cs[i] = std::max(0.12f, s0 * (float)det_exp(co[K + i]));
+            cw[i] = (float)det_exp(co[2 * K + i] - top);
+            wsum += cw[i];
+        }
+        for (int i = 0; i < K; i++) cw[i] /= wsum;
+    }
+    // One step on the mixture's negative log likelihood of value. For each component, with
+    // responsibility r: d/dmu = -r tanh(z / 2) / s, d/dlog s = r (1 - z tanh(z / 2)), d/dlogit = w - r.
+    void train(float ref, float s0, int value, float lr) {
+        float co[3 * K], cmu[K], cs[K], cw[K];
+        dist(ref, s0, co, cmu, cs, cw);
+        float z[K], th[K], ll[K], r[K], g[3 * K];
+        float best = -1e30f, rsum = 0.f;
+        for (int i = 0; i < K; i++) {
+            z[i] = std::max(-30.f, std::min(30.f, ((float)value - cmu[i]) / cs[i]));
+            th[i] = 2.f * squash(z[i]) - 1.f;
+            const float az = std::abs(z[i]);
+            ll[i] = (float)det_log((double)cw[i] / cs[i]) - az - 2.f * (float)det_log(1.0 + det_exp(-(double)az));
+            best = std::max(best, ll[i]);
+        }
+        for (int i = 0; i < K; i++) { r[i] = (float)det_exp(ll[i] - best); rsum += r[i]; }
+        for (int i = 0; i < K; i++) {
+            r[i] /= rsum;
+            g[i] = -r[i] * th[i] * s0 / cs[i];
+            g[K + i] = r[i] * (1.f - z[i] * th[i]);
+            g[2 * K + i] = cw[i] - r[i];
+        }
+        for (int i = 0; i < 3 * K; i++) if (out[i] != co[i]) g[i] = 0.f;
+        backward(g, lr);
+    }
 };
 
 struct Model {
@@ -524,6 +565,9 @@ struct Model {
     const struct Params* netp = nullptr;
     const struct Params* netc = nullptr;  // the network's components in lanes 0 to K - 1
     float netw[Net::K];  // and their weights
+    std::vector<float> replay_x, replay_ref, replay_s0;  // the network's recent samples, for a second pass
+    std::vector<int> replay_val;
+    long replay_n = 0;
     Net net;
     float lscale[NLOCAL];  // learned width factor for each local distribution
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
@@ -639,6 +683,11 @@ struct Model {
         }
 #endif
         net.init(plane + 1);
+        {
+            const int R = w + 16;
+            replay_x.assign((size_t)R * Net::NI, 0.f);
+            replay_ref.assign(R, 0.f); replay_s0.assign(R, 1.f); replay_val.assign(R, 0);
+        }
         bias_sum.assign(4 << 12, 0.f);
         bias_count.assign(4 << 12, 0.f);
         apm[0].init(NODES * 16);
@@ -1216,23 +1265,8 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 const int NK = Net::K;
                 float co[3 * NK], cmu[NK], cs[NK];
                 Params netc;
-                {
-                    for (int i = 0; i < NK; i++) {
-                        co[i] = std::max(-12.f, std::min(12.f, m.net.out[i]));
-                        co[NK + i] = std::max(-3.f, std::min(3.f, m.net.out[NK + i]));
-                        co[2 * NK + i] = std::max(-8.f, std::min(8.f, m.net.out[2 * NK + i]));
-                    }
-                    float top = co[2 * NK], wsum = 0.f;
-                    for (int i = 1; i < NK; i++) top = std::max(top, co[2 * NK + i]);
-                    for (int i = 0; i < NK; i++) {
-                        cmu[i] = std::max(-16.f, std::min(271.f, ref + s0 * co[i]));
-                        cs[i] = std::max(0.12f, s0 * (float)det_exp(co[NK + i]));
-                        m.netw[i] = (float)det_exp(co[2 * NK + i] - top);
-                        wsum += m.netw[i];
-                    }
-                    for (int i = 0; i < NK; i++) m.netw[i] /= wsum;
-                    for (int i = 0; i < 8; i++) { netc.mu[i] = cmu[i % NK]; netc.s[i] = cs[i % NK]; }
-                }
+                m.net.dist(ref, s0, co, cmu, cs, m.netw);
+                for (int i = 0; i < 8; i++) { netc.mu[i] = cmu[i % NK]; netc.s[i] = cs[i % NK]; }
                 m.netc = &netc;
                 float net_mu = 0.f, net_var = 0.f;
                 for (int i = 0; i < NK; i++) net_mu += m.netw[i] * cmu[i];
@@ -1411,27 +1445,27 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.cv->perr[k][m.index(x, y, pl)] = std::abs((float)value - ols_p[k]);
                 }
                 {
-                    // Mixture negative log likelihood. For each component, with responsibility r:
-                    // d/dmu = -r tanh(z / 2) / s, d/dlog s = r (1 - z tanh(z / 2)), d/dlogit = w - r.
-                    float z[NK], th[NK], ll[NK], r[NK], g[3 * NK];
-                    float best = -1e30f, rsum = 0.f;
-                    for (int i = 0; i < NK; i++) {
-                        z[i] = std::max(-30.f, std::min(30.f, ((float)value - cmu[i]) / cs[i]));
-                        th[i] = 2.f * squash(z[i]) - 1.f;
-                        const float az = std::abs(z[i]);
-                        ll[i] = (float)det_log((double)m.netw[i] / cs[i]) - az - 2.f * (float)det_log(1.0 + det_exp(-(double)az));
-                        best = std::max(best, ll[i]);
-                    }
-                    for (int i = 0; i < NK; i++) { r[i] = (float)det_exp(ll[i] - best); rsum += r[i]; }
-                    for (int i = 0; i < NK; i++) {
-                        r[i] /= rsum;
-                        g[i] = -r[i] * th[i] * s0 / cs[i];
-                        g[NK + i] = r[i] * (1.f - z[i] * th[i]);
-                        g[2 * NK + i] = m.netw[i] - r[i];
-                    }
                     m.nres_at(x, y, pl) = std::max(-2.f, std::min(2.f, ((float)value - net_mu) * inv0 * (1.f / 3.f)));
-                    for (int i = 0; i < 3 * NK; i++) if (m.net.out[i] != co[i]) g[i] = 0.f;
-                    m.net.backward(g, NET_LR);
+                    m.net.train(ref, s0, value, NET_LR);
+#ifndef TRUEPIX_NO_REPLAY
+                    // Replay: one more step on a sample from about a row back, so each sample trains twice.
+                    {
+                        const int R = (int)m.replay_val.size();
+                        float* slot_x = &m.replay_x[(size_t)(m.replay_n % R) * Net::NI];
+                        std::copy(m.net.x, m.net.x + Net::NI, slot_x);
+                        m.replay_val[m.replay_n % R] = value;
+                        m.replay_ref[m.replay_n % R] = ref;
+                        m.replay_s0[m.replay_n % R] = s0;
+                        const long back = m.replay_n - (w + 7);
+                        m.replay_n++;
+                        if (back >= 0) {
+                            const int j = (int)(back % R);
+                            std::copy(&m.replay_x[(size_t)j * Net::NI], &m.replay_x[(size_t)j * Net::NI] + Net::NI, m.net.x);
+                            m.net.forward();
+                            m.net.train(m.replay_ref[j], m.replay_s0[j], m.replay_val[j], NET_LR);
+                        }
+                    }
+#endif
                 }
                 float e = (float)value - blended;
                 m.bias_sum[bias_slot] += e;
