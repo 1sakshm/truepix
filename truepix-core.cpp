@@ -2670,6 +2670,13 @@ int main(int argc, char** argv) {
         if (side < 1 || side > 16) { fprintf(stderr, "tiles per side must be 1 to 16\n"); return 1; }
         std::vector<int> modes;
         std::vector<u8> file = pack(im, side, modes);
+        if (argc == 4 && side > 1) {
+            // Tiles let a large photo use more threads, but one model over the whole photo usually
+            // learns more: code it both ways and keep the smaller. The header gives the tile count.
+            std::vector<int> one_modes;
+            std::vector<u8> one = pack(im, 1, one_modes);
+            if (one.size() < file.size()) { file.swap(one); modes.swap(one_modes); }
+        }
         FILE* f = fopen(argv[3], "wb");
         fwrite(file.data(), 1, file.size(), f);
         fclose(f);
