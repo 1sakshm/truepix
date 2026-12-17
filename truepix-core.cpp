@@ -264,7 +264,7 @@ static const int NPARAM = 7;
 static const int NOLS = 6;
 static const int NRAW = 14;  // the last is the network's
 static const int NLOCAL = 48;  // distributions scaled by each predictor's own nearby errors
-static const int NNET = 8;  // distributions from the network
+static const int NNET = 12;  // distributions from the network: 8 around its summary, its 3 components and their mixture
 static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
@@ -465,13 +465,18 @@ struct Layer {
 // logistic's negative log likelihood as coding proceeds. Sums run in a fixed order (the vector
 // loops are element-wise over units), so every build agrees.
 struct Net {
-    static const int NI = 144, NH = 128, NH2 = 32, NO = 2;
+    // Outputs: for each of K logistic components a centre, a log width and a weight logit.
+    static const int K = 3;
+    static const int NI = 144, NH = 128, NH2 = 32, NO = 3 * K;
     Layer layer[3];
     float x[NI], a1[NH], h1[NH], a2[NH2], h2[NH2], out[NO], g1[NH], g2[NH2];
     void init(u32 seed) {
         layer[0].init(NI, NH, seed, false, 0.01f);
         layer[1].init(NH, NH2, seed + 7, false, 0.01f);
         layer[2].init(NH2, NO, 0, true, 1.f);
+        // Different starting widths break the symmetry between the components.
+        static const float WIDTH0[K] = {0.f, -0.7f, 0.9f};
+        for (int k = 0; k < K; k++) layer[2].w[(size_t)NH2 * NO + K + k] = WIDTH0[k];
         for (auto& v : x) v = 0.f;
     }
     static float leaky(float v) { return v > 0.f ? v : 0.01f * v; }
@@ -517,6 +522,8 @@ struct Model {
     float mae[4][16][NPARAM];
     const struct Params* local = nullptr;  // NLOCAL / 8 of them
     const struct Params* netp = nullptr;
+    const struct Params* netc = nullptr;  // the network's components in lanes 0 to K - 1
+    float netw[Net::K];  // and their weights
     Net net;
     float lscale[NLOCAL];  // learned width factor for each local distribution
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
@@ -809,6 +816,29 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     masses(par, NPARAM);
     for (int g = 0; g < NLOCAL / 8; g++) masses(m.local[g], 8);
     masses(*m.netp, 8);
+    {
+        // Each of the network's components, and their mixture.
+        float yes[8], no[8];
+#ifdef __AVX2__
+        const __m256 y8 = m.netc->mass8(plo1, phi1);
+        const __m256 n8 = phi2 >= plo2 ? m.netc->mass8(plo2, phi2)
+                                       : _mm256_max_ps(_mm256_sub_ps(m.netc->mass8(0, 255), y8), _mm256_setzero_ps());
+        _mm256_storeu_ps(yes, y8);
+        _mm256_storeu_ps(no, n8);
+#else
+        for (int i = 0; i < Net::K; i++) {
+            yes[i] = m.netc->mass(i, plo1, phi1);
+            no[i] = phi2 >= plo2 ? m.netc->mass(i, plo2, phi2) : std::max(0.f, m.netc->mass(i, 0, 255) - yes[i]);
+        }
+#endif
+        float ys = 0.f, ns = 0.f;
+        for (int i = 0; i < Net::K; i++) {
+            in[k++] = stretch(clamp_p((yes[i] + 1e-7f) / (yes[i] + no[i] + 2e-7f)));
+            ys += m.netw[i] * yes[i];
+            ns += m.netw[i] * no[i];
+        }
+        in[k++] = stretch(clamp_p((ys + 1e-7f) / (ys + ns + 2e-7f)));
+    }
     in[k++] = 0.3f;
 
     int nc = std::min(node, 31);
@@ -1182,9 +1212,32 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     while (k < Net::NI) nx[k++] = 0.f;
                     m.net.forward();
                 }
-                float net_o0 = std::max(-12.f, std::min(12.f, m.net.out[0])), net_o1 = std::max(-3.f, std::min(3.f, m.net.out[1]));
-                float net_mu = std::max(-16.f, std::min(271.f, ref + s0 * net_o0));
-                float net_s = std::max(0.12f, s0 * (float)det_exp(net_o1));
+                // The network's mixture of K logistics, and one logistic with the mixture's mean and variance.
+                const int NK = Net::K;
+                float co[3 * NK], cmu[NK], cs[NK];
+                Params netc;
+                {
+                    for (int i = 0; i < NK; i++) {
+                        co[i] = std::max(-12.f, std::min(12.f, m.net.out[i]));
+                        co[NK + i] = std::max(-3.f, std::min(3.f, m.net.out[NK + i]));
+                        co[2 * NK + i] = std::max(-8.f, std::min(8.f, m.net.out[2 * NK + i]));
+                    }
+                    float top = co[2 * NK], wsum = 0.f;
+                    for (int i = 1; i < NK; i++) top = std::max(top, co[2 * NK + i]);
+                    for (int i = 0; i < NK; i++) {
+                        cmu[i] = std::max(-16.f, std::min(271.f, ref + s0 * co[i]));
+                        cs[i] = std::max(0.12f, s0 * (float)det_exp(co[NK + i]));
+                        m.netw[i] = (float)det_exp(co[2 * NK + i] - top);
+                        wsum += m.netw[i];
+                    }
+                    for (int i = 0; i < NK; i++) m.netw[i] /= wsum;
+                    for (int i = 0; i < 8; i++) { netc.mu[i] = cmu[i % NK]; netc.s[i] = cs[i % NK]; }
+                }
+                m.netc = &netc;
+                float net_mu = 0.f, net_var = 0.f;
+                for (int i = 0; i < NK; i++) net_mu += m.netw[i] * cmu[i];
+                for (int i = 0; i < NK; i++) net_var += m.netw[i] * (3.2899f * cs[i] * cs[i] + (cmu[i] - net_mu) * (cmu[i] - net_mu));
+                float net_s = std::max(0.12f, std::sqrt(net_var * (1.f / 3.2899f)));
                 raw[NRAW - 1] = net_mu;
                 d[NRAW - 1] = net_mu - (float)base;
                 // Only the first plane takes the network into its blend: later planes lost by it.
@@ -1358,13 +1411,26 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.cv->perr[k][m.index(x, y, pl)] = std::abs((float)value - ols_p[k]);
                 }
                 {
-                    // Logistic negative log likelihood: d/dmu = -tanh(z / 2) / s, d/dlog s = 1 - z tanh(z / 2).
-                    float z = ((float)value - net_mu) / net_s;
-                    float th = 2.f * squash(std::max(-30.f, std::min(30.f, z))) - 1.f;
-                    float g[2] = {-th * s0 / net_s, 1.f - z * th};
+                    // Mixture negative log likelihood. For each component, with responsibility r:
+                    // d/dmu = -r tanh(z / 2) / s, d/dlog s = r (1 - z tanh(z / 2)), d/dlogit = w - r.
+                    float z[NK], th[NK], ll[NK], r[NK], g[3 * NK];
+                    float best = -1e30f, rsum = 0.f;
+                    for (int i = 0; i < NK; i++) {
+                        z[i] = std::max(-30.f, std::min(30.f, ((float)value - cmu[i]) / cs[i]));
+                        th[i] = 2.f * squash(z[i]) - 1.f;
+                        const float az = std::abs(z[i]);
+                        ll[i] = (float)det_log((double)m.netw[i] / cs[i]) - az - 2.f * (float)det_log(1.0 + det_exp(-(double)az));
+                        best = std::max(best, ll[i]);
+                    }
+                    for (int i = 0; i < NK; i++) { r[i] = (float)det_exp(ll[i] - best); rsum += r[i]; }
+                    for (int i = 0; i < NK; i++) {
+                        r[i] /= rsum;
+                        g[i] = -r[i] * th[i] * s0 / cs[i];
+                        g[NK + i] = r[i] * (1.f - z[i] * th[i]);
+                        g[2 * NK + i] = m.netw[i] - r[i];
+                    }
                     m.nres_at(x, y, pl) = std::max(-2.f, std::min(2.f, ((float)value - net_mu) * inv0 * (1.f / 3.f)));
-                    if (m.net.out[0] != net_o0) g[0] = 0.f;
-                    if (m.net.out[1] != net_o1) g[1] = 0.f;
+                    for (int i = 0; i < 3 * NK; i++) if (m.net.out[i] != co[i]) g[i] = 0.f;
                     m.net.backward(g, NET_LR);
                 }
                 float e = (float)value - blended;
