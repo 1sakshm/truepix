@@ -558,7 +558,8 @@ struct Model {
     static const int NDIFF = 24;
     static const int NMIX = 14;
     Mixer mix[NMIX], final_mix;
-    APM apm[2];
+    APM apm[3];
+    float net_st = 0;  // the network mixture's stretched probability for the current decision
     float blend[4][8][NRAW];
     float mae[4][16][NPARAM];
     const struct Params* local = nullptr;  // NLOCAL / 8 of them
@@ -692,6 +693,7 @@ struct Model {
         bias_count.assign(4 << 12, 0.f);
         apm[0].init(NODES * 16);
         apm[1].init(1 << 14);
+        apm[2].init(NODES * 24);
         for (auto& a : blend) for (auto& b : a) for (auto& v : b) v = 0.1f;
         for (auto& a : mae) for (auto& b : a) for (auto& v : b) v = 4.f;
 #if !defined(TRUEPIX_NO_PRIOR) && !defined(TRUEPIX_DENSE_PRIOR_ONLY)
@@ -887,6 +889,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
             ns += m.netw[i] * no[i];
         }
         in[k++] = stretch(clamp_p((ys + 1e-7f) / (ys + ns + 2e-7f)));
+        m.net_st = in[k - 1];
     }
     in[k++] = 0.3f;
 
@@ -931,7 +934,10 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     float p0 = m.final_mix.pr;  // the same squash of the same value
     float a0 = m.apm[0].refine(st, node * 16 + energy);
     float a1 = m.apm[1].refine(st, (m.ctx[7] >> 18) & 0x3fff);
-    float p = 0.5f * p0 + 0.25f * a0 + 0.25f * a1;
+    // The final probability refined again, keyed by what the network's mixture alone says.
+    const int nb = std::max(0, std::min(23, (int)((m.net_st + 9.f) * (24.f / 18.f))));
+    float a2 = m.apm[2].refine(st, node * 24 + nb);
+    float p = 0.4f * p0 + 0.2f * a0 + 0.2f * a1 + 0.2f * a2;
     u32 p16 = (u32)(clamp_p(p) * 65536.f);
     p16 = std::min<u32>(65535 - 16, std::max<u32>(16, p16));
     bit = coder.code<ENC>(bit, p16);
@@ -948,6 +954,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     }
     m.apm[0].update(bit, 0.01f);
     m.apm[1].update(bit, 0.01f);
+    m.apm[2].update(bit, 0.01f);
     // Done in arrays so the divisions run side by side.
     int fast[NCTX], slow[NCTX], seen[NCTX];
     for (int i = 0; i < NCTX; i++) {
