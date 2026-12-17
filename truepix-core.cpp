@@ -1230,8 +1230,10 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 float net_s = std::max(0.12f, s0 * (float)det_exp(net_o1));
                 raw[NRAW - 1] = net_mu;
                 d[NRAW - 1] = net_mu - (float)base;
-                // Only the first plane takes the network into its blend: later planes lost by it.
+                // The first plane takes the network into its blend. Later planes lost by that, but gain by
+                // centring halfway between the blend and the network.
                 if (idx == 0) blended += bw[NRAW - 1] * d[NRAW - 1];
+                else blended = 0.5f * (blended + net_mu);
                 norm += d[NRAW - 1] * d[NRAW - 1];
                 u32 tex_bias = ((W > blended) | (N > blended) << 1 | (NW > blended) << 2 | (NE > blended) << 3 |
                                 (WW > blended) << 4 | (NN > blended) << 5 | (e_w > 0) << 6 | (e_n > 0) << 7);
