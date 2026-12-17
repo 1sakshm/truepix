@@ -603,6 +603,7 @@ struct Model {
     OLS fast[3];
     OLS dir[4];   // quickly forgetting fits on directional neighbourhoods (colour differences after the first plane)
     OLS ahead[4];  // later planes: this plane minus the first, with the first plane's shape around and below
+    OLS ahead2[2];  // the second plane: two more such fits; the third: this plane minus the previous one
     OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
     static const int NMIX = 14;
@@ -706,6 +707,8 @@ struct Model {
         ahead[1].init(13, 0.99, 2);
         ahead[2].init(8, 0.95, 1);
         ahead[3].init(60, 0.9995, 32);
+        ahead2[0].init(plane > 1 ? 32 : 34, plane > 1 ? 0.999 : 0.998, 8);
+        ahead2[1].init(plane > 1 ? 12 : 14, plane > 1 ? 0.99 : 0.98, 2);
         joint.init(17, 0.998, 8);
         {
             static const int DIR_N[4] = {12, 13, 10, 14};
@@ -1156,6 +1159,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
 
                 // Every candidate prediction; slot 7 is the blend itself, filled in below.
                 float cand[NLOCAL];
+                float ahead_33 = 0;
                 {
                     int NNW = m.at(x - 1, y - 2, pl), NEE = m.at(x + 2, y - 1, pl);
                     float extra6, extra7;
@@ -1357,6 +1361,32 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                             for (int i = 0; i < 4; i++) a2[i] = a0[i];
                             for (int i = 0; i < 4; i++) a2[4 + i] = a0[12 + i];
                             cand[13] = std::max(-32.f, std::min(287.f, (float)(Cg + m.ahead[2].predict())));
+                            {
+                                // The third plane fits its difference from the second plane on the second plane's
+                                // shape; the second plane gets two more fits against the first at other rates.
+                                const int r = idx > 1 ? q : g;
+                                const int Cr = m.at(x, y, r);
+                                double* b0 = m.ahead2[0].x.data();
+                                double* b1 = m.ahead2[1].x.data();
+                                int j0 = 0, j1 = 0;
+                                const int nd0 = idx > 1 ? 12 : 24, nd1 = idx > 1 ? 4 : 6;
+                                for (int i = 0; i < nd0; i++) {
+                                    double v = m.at(x + DN[i][0], y + DN[i][1], pl) - m.at(x + DN[i][0], y + DN[i][1], r);
+                                    b0[j0++] = v;
+                                    if (i < nd1) b1[j1++] = v;
+                                }
+                                for (int i = 0; i < 10; i++) {
+                                    double v = m.at(x + AR[i][0], y + AR[i][1], r) - Cr;
+                                    b0[j0++] = v;
+                                    if (i < 8) b1[j1++] = v;
+                                }
+                                if (idx > 1)
+                                    for (int i = 0; i < 10; i++) b0[j0++] = m.at(x + AR[i][0], y + AR[i][1], g) - Cg;
+                                const float p0 = std::max(-32.f, std::min(287.f, (float)(Cr + m.ahead2[0].predict())));
+                                const float p1 = std::max(-32.f, std::min(287.f, (float)(Cr + m.ahead2[1].predict())));
+                                if (idx > 1) { cand[37] = p0; cand[38] = p1; }
+                                else { cand[18] = p0; ahead_33 = p1; }
+                            }
                         }
                     } else {
                         int NNE2 = m.at(x + 1, y - 2, pl), NWW = m.at(x - 2, y - 1, pl);
@@ -1410,7 +1440,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         cand[25] = (float)(Cg + (NE + NW - NN) - (G(1, -1) + G(-1, -1) - G(0, -2)));
                         cand[29] = (float)(Cg + (NW + W - NWW) - (G(-1, -1) + G(-1, 0) - G(-2, -1)));
                         cand[31] = (float)(Cg + (2 * NE - NNEE) - (2 * G(1, -1) - G(2, -2)));
-                        cand[33] = NW + (Cg - G(-1, -1)) * 0.5f;
+                        cand[33] = ahead_33;
                         cand[37] = Cg + ((W + NE) - (G(-1, 0) + G(1, -1))) * 0.5f;
                         cand[38] = (float)(Cg + (W + WW - WWW) - (G(-1, 0) + G(-2, 0) - G(-3, 0)));
                         cand[39] = (float)(Cg + (N + NN - NNN) - (G(0, -1) + G(0, -2) - G(0, -3)));
@@ -1706,6 +1736,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.joint.update(value - m.at(x, y, order[0]));
                     for (auto& o : m.dir) o.update(value - m.at(x, y, order[0]));
                     for (auto& o : m.ahead) o.update(value - m.at(x, y, order[0]));
+                    for (auto& o : m.ahead2) o.update(value - m.at(x, y, order[idx > 1 ? idx - 1 : 0]));
                 } else {
                     m.fast[2].update(value - base);
                     for (auto& o : m.dir) o.update(value - base);
