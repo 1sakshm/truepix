@@ -1337,6 +1337,13 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.net_ctx = dq * 16 + sq;
                     m.ctx[21] = hash32(pmix + 22, m.net_ctx);
                     m.ctx[22] = hash32(hash32(pmix + 23, dq * 16 + quant_log((int)(s0 * 4.f))), tex & 15);
+                    if (idx > 0) {
+                        // The colour differences at W and N against the one P implies, with the network's offset.
+                        int g = order[0], dP = P - m.at(x, y, g);
+                        int cw = quant_signed(W - m.at(x - 1, y, g) - dP), cn = quant_signed(N - m.at(x, y - 1, g) - dP);
+                        int cne = quant_signed(NE - m.at(x + 1, y - 1, g) - dP);
+                        m.ctx[11] = hash32(hash32(pmix + 12, dq), cw * 256 + cn * 16 + cne);
+                    }
                 }
                 int value = ENC ? src->data[(y * w + x) * c + pl] : 0;
                 m.cost_plane = idx;
