@@ -43,7 +43,7 @@ def layout():
 
 L = layout()
 NCTX, NPARAM, NLOCAL, NNET, NRAW, NODES, NMIX = (L[k] for k in ("NCTX", "NPARAM", "NLOCAL", "NNET", "NRAW", "NODES", "NMIX"))
-NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1  # must match NINPUT in truepix-core.cpp; its static_asserts check
+NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1 + 4  # 4: the second network; must match NINPUT in truepix-core.cpp; its static_asserts check
 PARTS = [("MIX", (NMIX - 1) * 32 * NINPUT), ("BLEND", 4 * 8 * NRAW), ("MAE", 4 * 16 * NPARAM),
          ("LSCALE", NLOCAL)]
 

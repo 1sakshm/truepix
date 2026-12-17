@@ -265,7 +265,8 @@ static const int NOLS = 6;
 static const int NRAW = 14;  // the last is the network's
 static const int NLOCAL = 48;  // distributions scaled by each predictor's own nearby errors
 static const int NNET = 12;  // distributions from the network: 8 around its summary, its 3 components and their mixture
-static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1;
+static const int NNET2 = 4;  // a second, slower network: its 3 components and their mixture
+static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1 + NNET2;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
 
@@ -411,7 +412,7 @@ struct Canvas {
 // trained by gradient descent on the logistic's negative log likelihood as coding proceeds. Sums run
 // in a fixed order (the inner loops are element-wise over hidden units), so every build agrees.
 // The pixel network learns at half the decision network's rate: slower was better on every dev crop.
-static const float NET_LR = 0.00015f, DEC_LR = 0.0003f, NET_BETA = 0.001f;
+static const float NET_LR = 0.00015f, NET2_LR = 0.00006f, DEC_LR = 0.0003f, NET_BETA = 0.001f;
 // One fully connected layer, w[i * no + j], whose last input is a constant 1. Steps are scaled per
 // input and per output by running root mean squares, an inexpensive stand-in for Adam.
 struct Layer {
@@ -615,6 +616,10 @@ struct Model {
     std::vector<int> replay_val;
     long replay_n = 0;
     Net net;
+    // A second network on the same inputs, learning more slowly, as extra mixer inputs.
+    Net net2;
+    float netw2[Net::K];
+    const struct Params* netc2 = nullptr;
     float lscale[NLOCAL];  // learned width factor for each local distribution
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
     float sample_cost = 0;
@@ -735,6 +740,7 @@ struct Model {
         }
 #endif
         net.init(plane + 1);
+        net2.init(plane + 51);
         {
             const int R = w + 16;
             replay_x.assign((size_t)R * Net::NI, 0.f);
@@ -944,6 +950,21 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
         m.net_st = in[k - 1];
     }
     in[k++] = 0.3f;
+    {
+        // The second network's components and their mixture.
+        float yes[Net::K], no[Net::K];
+        for (int i = 0; i < Net::K; i++) {
+            yes[i] = m.netc2->mass(i, plo1, phi1);
+            no[i] = phi2 >= plo2 ? m.netc2->mass(i, plo2, phi2) : std::max(0.f, m.netc2->mass(i, 0, 255) - yes[i]);
+        }
+        float ys = 0.f, ns = 0.f;
+        for (int i = 0; i < Net::K; i++) {
+            in[k++] = stretch(clamp_p((yes[i] + 1e-7f) / (yes[i] + no[i] + 2e-7f)));
+            ys += m.netw2[i] * yes[i];
+            ns += m.netw2[i] * no[i];
+        }
+        in[k++] = stretch(clamp_p((ys + 1e-7f) / (ys + ns + 2e-7f)));
+    }
 
     int nc = std::min(node, 31);
     m.second[0] = m.mix[0].weigh(in, node);
@@ -1384,6 +1405,8 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     }
                     while (k < Net::NI) nx[k++] = 0.f;
                     m.net.forward();
+                    std::copy(m.net.x, m.net.x + Net::NI, m.net2.x);
+                    m.net2.forward();
                 }
                 // The network's mixture of K logistics, and one logistic with the mixture's mean and variance.
                 const int NK = Net::K;
@@ -1392,6 +1415,13 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 m.net.dist(ref, s0, co, cmu, cs, m.netw);
                 for (int i = 0; i < 8; i++) { netc.mu[i] = cmu[i % NK]; netc.s[i] = cs[i % NK]; }
                 m.netc = &netc;
+                Params netc2;
+                {
+                    float co2[3 * NK], cmu2[NK], cs2[NK];
+                    m.net2.dist(ref, s0, co2, cmu2, cs2, m.netw2);
+                    for (int i = 0; i < 8; i++) { netc2.mu[i] = cmu2[i % NK]; netc2.s[i] = cs2[i % NK]; }
+                }
+                m.netc2 = &netc2;
                 float net_mu = 0.f, net_var = 0.f;
                 for (int i = 0; i < NK; i++) net_mu += m.netw[i] * cmu[i];
                 for (int i = 0; i < NK; i++) net_var += m.netw[i] * (3.2899f * cs[i] * cs[i] + (cmu[i] - net_mu) * (cmu[i] - net_mu));
@@ -1585,6 +1615,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 {
                     m.nres_at(x, y, pl) = std::max(-2.f, std::min(2.f, ((float)value - net_mu) * inv0 * (1.f / 3.f)));
                     m.net.train(ref, s0, value, NET_LR);
+                    m.net2.train(ref, s0, value, NET2_LR);
 #ifndef TRUEPIX_NO_REPLAY
                     // Replay: one more step on a sample from about a row back, so each sample trains twice.
                     {
@@ -1601,6 +1632,9 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                             std::copy(&m.replay_x[(size_t)j * Net::NI], &m.replay_x[(size_t)j * Net::NI] + Net::NI, m.net.x);
                             m.net.forward();
                             m.net.train(m.replay_ref[j], m.replay_s0[j], m.replay_val[j], NET_LR);
+                            std::copy(m.net.x, m.net.x + Net::NI, m.net2.x);
+                            m.net2.forward();
+                            m.net2.train(m.replay_ref[j], m.replay_s0[j], m.replay_val[j], NET2_LR);
                         }
                     }
 #endif
