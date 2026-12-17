@@ -264,8 +264,14 @@ static const int NPARAM = 7;
 static const int NOLS = 6;
 static const int NRAW = 14;  // the last is the network's
 static const int NLOCAL = 48;  // distributions scaled by each predictor's own nearby errors
-static const int NNET = 12;  // distributions from the network: 8 around its summary, its 3 components and their mixture
-static const int NNET2 = 4;  // a second, slower network: its 3 components and their mixture
+#ifndef NET_K
+#define NET_K 3
+#endif
+static const int NNET = 9 + NET_K;  // distributions from the network: 8 around its summary, its components and their mixture
+#ifndef NET2_K
+#define NET2_K 3
+#endif
+static const int NNET2 = NET2_K + 1;  // a second, slower network: its components and their mixture
 static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1 + NNET2;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
@@ -413,7 +419,22 @@ struct Canvas {
 // trained by gradient descent on the logistic's negative log likelihood as coding proceeds. Sums run
 // in a fixed order (the inner loops are element-wise over hidden units), so every build agrees.
 // The pixel network learns at half the decision network's rate: slower was better on every dev crop.
-static const float NET_LR = 0.00015f, NET2_LR = 0.00006f, DEC_LR = 0.0003f, NET_BETA = 0.001f;
+#ifndef NET_NH0
+#define NET_NH0 128
+#endif
+#ifndef NET_NH20
+#define NET_NH20 32
+#endif
+#ifndef NET_NM0
+#define NET_NM0 0
+#endif
+#ifndef NET_LR0
+#define NET_LR0 0.00015f
+#endif
+#ifndef NET2_LRV
+#define NET2_LRV 0.00006f
+#endif
+static const float NET_LR = 0.00015f, NET2_LR = NET2_LRV, DEC_LR = 0.0003f, NET_BETA = 0.001f;
 // One fully connected layer, w[i * no + j], whose last input is a constant 1. Steps are scaled per
 // input and per output by running root mean squares, an inexpensive stand-in for Adam.
 struct Layer {
@@ -478,37 +499,51 @@ struct Layer {
 // width of a logistic distribution for the sample. It is trained by gradient descent on the
 // logistic's negative log likelihood as coding proceeds. Sums run in a fixed order (the vector
 // loops are element-wise over units), so every build agrees.
-struct Net {
+template <int K_, int NI_ = 164>
+struct NetT {
     // Outputs: for each of K logistic components a centre, a log width and a weight logit.
-    static const int K = 3;
-    static const int NI = 164, NH = 128, NH2 = 32, NO = 3 * K;
-    Layer layer[3];
-    float x[NI], a1[NH], h1[NH], a2[NH2], h2[NH2], out[NO], g1[NH], g2[NH2];
-    void init(u32 seed) {
+    static const int K = K_;
+    static const int NI = NI_, NHMAX = 256, NH2 = 32, NH2MAX = 128, NO = 3 * K;
+    int NH = 128, nh2 = NH2, nm = 0;
+    Layer layer[3], mid;
+    float x[NI], a1[NHMAX], h1[NHMAX], a2[NH2MAX], h2[NH2MAX], out[NO], g1[NHMAX], g2[NH2MAX];
+    float am[NHMAX], hm[NHMAX], gm[NHMAX];
+    void init(u32 seed, int hidden = 128, int hidden2 = NH2, int middle = 0) {
+        NH = hidden; nh2 = hidden2; nm = middle;
         layer[0].init(NI, NH, seed, false, 0.01f);
-        layer[1].init(NH, NH2, seed + 7, false, 0.01f);
-        layer[2].init(NH2, NO, 0, true, 1.f);
+        if (nm) mid.init(NH, nm, seed + 3, false, 0.01f);
+        layer[1].init(nm ? nm : NH, nh2, seed + 7, false, 0.01f);
+        layer[2].init(nh2, NO, 0, true, 1.f);
         // Different starting widths break the symmetry between the components.
-        static const float WIDTH0[K] = {0.f, -0.7f, 0.9f};
-        for (int k = 0; k < K; k++) layer[2].w[(size_t)NH2 * NO + K + k] = WIDTH0[k];
+        static const float WIDTH0[8] = {0.f, -0.7f, 0.9f, -0.35f, 0.45f, -1.f, 1.3f, 0.2f};
+        for (int k = 0; k < K; k++) layer[2].w[(size_t)nh2 * NO + K + k] = WIDTH0[k];
         for (auto& v : x) v = 0.f;
     }
     static float leaky(float v) { return v > 0.f ? v : 0.01f * v; }
     void forward() {
         layer[0].forward(x, a1);
         for (int j = 0; j < NH; j++) h1[j] = leaky(a1[j]);
-        layer[1].forward(h1, a2);
-        for (int j = 0; j < NH2; j++) h2[j] = leaky(a2[j]);
+        if (nm) {
+            mid.forward(h1, am);
+            for (int j = 0; j < nm; j++) hm[j] = leaky(am[j]);
+        }
+        layer[1].forward(nm ? hm : h1, a2);
+        for (int j = 0; j < nh2; j++) h2[j] = leaky(a2[j]);
         layer[2].forward(h2, out);
     }
     // g: gradient of the loss with respect to each output.
     void backward(const float* g, float lr) {
         layer[2].backprop(g, g2);
-        for (int j = 0; j < NH2; j++) g2[j] = a2[j] > 0.f ? g2[j] : 0.01f * g2[j];
-        layer[1].backprop(g2, g1);
+        for (int j = 0; j < nh2; j++) g2[j] = a2[j] > 0.f ? g2[j] : 0.01f * g2[j];
+        if (nm) {
+            layer[1].backprop(g2, gm);
+            for (int j = 0; j < nm; j++) gm[j] = am[j] > 0.f ? gm[j] : 0.01f * gm[j];
+            mid.backprop(gm, g1);
+        } else layer[1].backprop(g2, g1);
         for (int j = 0; j < NH; j++) g1[j] = a1[j] > 0.f ? g1[j] : 0.01f * g1[j];
         layer[2].update(h2, g, lr);
-        layer[1].update(h1, g2, lr);
+        layer[1].update(nm ? hm : h1, g2, lr);
+        if (nm) mid.update(h1, gm, lr);
         layer[0].update(x, g1, lr);
     }
     // The mixture from the outputs: clamped outputs co, centres, widths and weights.
@@ -587,6 +622,24 @@ struct Net {
     }
 };
 
+#ifndef NET1_WIN
+#define NET1_WIN 0
+#endif
+#if defined(NET1_MORE)
+using Net = NetT<NET_K, 164 + 40 + 40>;
+#elif defined(NET1_ERRS)
+using Net = NetT<NET_K, 164 + 40>;
+#else
+using Net = NetT<NET_K, 164 + (NET1_WIN ? 24 : 0)>;
+#endif
+#ifndef NET2_K
+#define NET2_K 3
+#endif
+#ifndef NET2_EXTRA
+#define NET2_EXTRA 0
+#endif
+using Net2 = NetT<NET2_K, Net::NI + NET2_EXTRA>;
+
 struct Model {
     int w, h, c;
     int stride;
@@ -615,11 +668,12 @@ struct Model {
     float netw[Net::K];  // and their weights
     std::vector<float> replay_x, replay_ref, replay_s0;  // the network's recent samples, for a second pass
     std::vector<int> replay_val;
+    std::vector<float> replay_x2;  // the second network's own extra inputs
     long replay_n = 0;
     Net net;
     // A second network on the same inputs, learning more slowly, as extra mixer inputs.
-    Net net2;
-    float netw2[Net::K];
+    Net2 net2;
+    float netw2[Net2::K];
     const struct Params* netc2 = nullptr;
     float lscale[NLOCAL];  // learned width factor for each local distribution
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
@@ -739,11 +793,12 @@ struct Model {
             for (int k = 0; k < NODES * NSECOND; k++) final_mix.w[k] = table[NODES * NINPUT + k] * unit;
         }
 #endif
-        net.init(plane + 1);
+        net.init(plane + 1, plane == 0 ? NET_NH0 : 128, plane == 0 ? NET_NH20 : Net::NH2, plane == 0 ? NET_NM0 : 0);
         net2.init(plane + 51);
         {
             const int R = w + 16;
             replay_x.assign((size_t)R * Net::NI, 0.f);
+            replay_x2.assign((size_t)R * (Net2::NI - Net::NI), 0.f);
             replay_ref.assign(R, 0.f); replay_s0.assign(R, 1.f); replay_val.assign(R, 0);
         }
         bias_sum.assign(4 << 12, 0.f);
@@ -952,13 +1007,13 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     in[k++] = 0.3f;
     {
         // The second network's components and their mixture.
-        float yes[Net::K], no[Net::K];
-        for (int i = 0; i < Net::K; i++) {
+        float yes[Net2::K], no[Net2::K];
+        for (int i = 0; i < Net2::K; i++) {
             yes[i] = m.netc2->mass(i, plo1, phi1);
             no[i] = phi2 >= plo2 ? m.netc2->mass(i, plo2, phi2) : std::max(0.f, m.netc2->mass(i, 0, 255) - yes[i]);
         }
         float ys = 0.f, ns = 0.f;
-        for (int i = 0; i < Net::K; i++) {
+        for (int i = 0; i < Net2::K; i++) {
             in[k++] = stretch(clamp_p((yes[i] + 1e-7f) / (yes[i] + no[i] + 2e-7f)));
             ys += m.netw2[i] * yes[i];
             ns += m.netw2[i] * no[i];
@@ -1314,6 +1369,26 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         g5[5] = (raw[0] + raw[1] + raw[2]) / 3.f;
                         g5[6] = (float)(2 * W - m.at(x - 2, y, pl) + 2 * N - NN) * 0.5f;
                         g5[7] = (ols_p[3] + ols_p[5]) * 0.5f;
+#ifdef GREY_CAND
+                        {
+                            // Slots 21 and 22 repeat 12 and 10 on the first plane: CALIC's gradient-adjusted
+                            // prediction, and a fourth-order vertical trend held within the neighbours.
+                            int dh = std::abs(W - WW) + std::abs(N - NW) + std::abs(N - NE);
+                            int dv = std::abs(W - NW) + std::abs(N - NN) + std::abs(NE - NNE);
+                            float t;
+                            if (dv - dh > 80) t = (float)W;
+                            else if (dh - dv > 80) t = (float)N;
+                            else {
+                                t = (W + N) * 0.5f + (NE - NW) * 0.25f;
+                                if (dv - dh > 32) t = (t + W) * 0.5f;
+                                else if (dv - dh > 8) t = (3.f * t + W) * 0.25f;
+                                else if (dh - dv > 32) t = (t + N) * 0.5f;
+                                else if (dh - dv > 8) t = (3.f * t + N) * 0.25f;
+                            }
+                            cand[21] = t;
+                            cand[22] = (float)std::max(lo4, std::min(hi4, 4 * N - 6 * NN + 4 * NNN - px(0, -4)));
+                        }
+#endif
                     }
                     if (idx == 1) {
                         // For the second plane the previous plane is the first, so eight of the candidates
@@ -1410,9 +1485,59 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                             nx[k++] = m.spent_at(x, y - 1, q) * 0.25f - 0.5f;
                         } else { nx[k++] = 0.f; nx[k++] = 0.f; }
                     }
+#if NET1_WIN
+                    {
+                        float* x2 = nx + 164;
+                        int k2 = 0;
+                        static const int WIN[21][2] = {{-4, 0}, {-4, -1}, {-3, -1}, {4, -1}, {-4, -2}, {-3, -2}, {3, -2}, {4, -2},
+                                                       {-4, -3}, {-3, -3}, {-2, -3}, {-1, -3}, {1, -3}, {2, -3}, {3, -3}, {4, -3},
+                                                       {-2, -4}, {-1, -4}, {0, -4}, {1, -4}, {2, -4}};
+                        while (k < 164) nx[k++] = 0.f;
+                        for (auto& o : WIN) x2[k2++] = std::max(-6.f, std::min(6.f, (m.at(x + o[0], y + o[1], pl) - ref) * inv0)) * (1.f / 3.f);
+#ifdef NET1_ERRS
+                        k2 = 24;
+                        static const int FAR[8][2] = {{-2, 0}, {0, -2}, {-2, -1}, {2, -1}, {-1, -2}, {1, -2}, {-3, 0}, {0, -3}};
+                        for (auto& o : FAR) x2[k2++] = std::max(-6.f, std::min(6.f, m.err(x + o[0], y + o[1], pl) * inv0)) * (1.f / 3.f);
+                        static const int FAR2[8][2] = {{-4, 0}, {-3, -1}, {3, -1}, {-2, -2}, {2, -2}, {-1, -3}, {1, -3}, {0, -4}};
+                        for (auto& o : FAR2) x2[k2++] = m.nres_at(x + o[0], y + o[1], pl);
+#endif
+#ifdef NET1_MORE
+                        // Errors of P across the whole window, and the network's residuals where not yet seen.
+                        for (auto& o : WIN) if (o[1] > -4) x2[k2++] = std::max(-6.f, std::min(6.f, m.err(x + o[0], y + o[1], pl) * inv0)) * (1.f / 3.f);
+                        for (auto& o : WIN) {
+                            bool seen = false;
+                            for (auto& f : FAR2) seen |= f[0] == o[0] && f[1] == o[1];
+                            if (!seen) x2[k2++] = m.nres_at(x + o[0], y + o[1], pl);
+                        }
+#endif
+                        k += k2;
+                    }
+#endif
                     while (k < Net::NI) nx[k++] = 0.f;
                     m.net.forward();
                     std::copy(m.net.x, m.net.x + Net::NI, m.net2.x);
+#if NET2_EXTRA
+                    {
+                        // A wider causal window of raw neighbours, for the second network only.
+                        float* x2 = m.net2.x + Net::NI;
+                        int k2 = 0;
+                        static const int WIN[21][2] = {{-4, 0}, {-4, -1}, {-3, -1}, {4, -1}, {-4, -2}, {-3, -2}, {3, -2}, {4, -2},
+                                                       {-4, -3}, {-3, -3}, {-2, -3}, {-1, -3}, {1, -3}, {2, -3}, {3, -3}, {4, -3},
+                                                       {-2, -4}, {-1, -4}, {0, -4}, {1, -4}, {2, -4}};
+#if !NET1_WIN
+                        for (auto& o : WIN) x2[k2++] = std::max(-6.f, std::min(6.f, (m.at(x + o[0], y + o[1], pl) - ref) * inv0)) * (1.f / 3.f);
+                        k2 = 24;
+#endif
+#ifdef NET2_ERRS
+                        // Errors of P and of the network a little further out.
+                        static const int FAR[8][2] = {{-2, 0}, {0, -2}, {-2, -1}, {2, -1}, {-1, -2}, {1, -2}, {-3, 0}, {0, -3}};
+                        for (auto& o : FAR) x2[k2++] = std::max(-6.f, std::min(6.f, m.err(x + o[0], y + o[1], pl) * inv0)) * (1.f / 3.f);
+                        static const int FAR2[8][2] = {{-4, 0}, {-3, -1}, {3, -1}, {-2, -2}, {2, -2}, {-1, -3}, {1, -3}, {0, -4}};
+                        for (auto& o : FAR2) x2[k2++] = m.nres_at(x + o[0], y + o[1], pl);
+#endif
+                        while (k2 < NET2_EXTRA) x2[k2++] = 0.f;
+                    }
+#endif
                     m.net2.forward();
                 }
                 // The network's mixture of K logistics, and one logistic with the mixture's mean and variance.
@@ -1424,9 +1549,10 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 m.netc = &netc;
                 Params netc2;
                 {
-                    float co2[3 * NK], cmu2[NK], cs2[NK];
+                    const int NK2 = Net2::K;
+                    float co2[3 * NK2], cmu2[NK2], cs2[NK2];
                     m.net2.dist(ref, s0, co2, cmu2, cs2, m.netw2);
-                    for (int i = 0; i < 8; i++) { netc2.mu[i] = cmu2[i % NK]; netc2.s[i] = cs2[i % NK]; }
+                    for (int i = 0; i < 8; i++) { netc2.mu[i] = cmu2[i % NK2]; netc2.s[i] = cs2[i % NK2]; }
                 }
                 m.netc2 = &netc2;
                 float net_mu = 0.f, net_var = 0.f;
@@ -1534,6 +1660,15 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.ctx[18] = hash32(hash32(pmix + 19, d), known);
                     m.ctx[19] = hash32(hash32(pmix + 20, d + dW * 1024), known);
                     m.ctx[20] = hash32(hash32(pmix + 21, d + dW * 1024 + (u32)dN * (1u << 20)), known);
+#ifdef GREY_NB
+                    if (idx == 0) {
+                        // On the first plane those three only saw P: use them for exact neighbours against P, after paq8px.
+                        auto cl = [](int v) { return (u32)(std::max(-255, std::min(255, v)) + 256); };
+                        m.ctx[18] = hash32(hash32(pmix + 19, cl(rW) | cl(rN) << 10), cl(rNW));
+                        m.ctx[19] = hash32(hash32(pmix + 20, cl(rN) | cl(rNE) << 10), cl(rNN));
+                        m.ctx[20] = hash32(hash32(pmix + 21, cl(rW) | cl(rWW) << 10), cl(rNE));
+                    }
+#endif
                 }
 
                 {
@@ -1623,7 +1758,12 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     m.nres_at(x, y, pl) = std::max(-2.f, std::min(2.f, ((float)value - net_mu) * inv0 * (1.f / 3.f)));
                     // Later planes' residuals are smaller and steadier, and their network learns best more slowly
                     // (0.000135, measured before the base rate was halved).
-                    const float net_lr = idx > 0 ? NET_LR * 0.9f : NET_LR;
+                    #ifdef LR_SCHED
+                    // The first plane's network starts fast and settles: LR_LATE + (LR_EARLY - LR_LATE) T / (T + n).
+                    const float net_lr = idx > 0 ? NET_LR * 0.9f : LR_LATE + (LR_EARLY - LR_LATE) * (LR_T / (LR_T + (float)m.replay_n));
+#else
+                    const float net_lr = idx > 0 ? NET_LR * 0.9f : NET_LR0;
+#endif
                     m.net.train(ref, s0, value, net_lr);
                     m.net2.train(ref, s0, value, NET2_LR);
 #ifndef TRUEPIX_NO_REPLAY
@@ -1632,6 +1772,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         const int R = (int)m.replay_val.size();
                         float* slot_x = &m.replay_x[(size_t)(m.replay_n % R) * Net::NI];
                         std::copy(m.net.x, m.net.x + Net::NI, slot_x);
+                        std::copy(m.net2.x + Net::NI, m.net2.x + Net2::NI, &m.replay_x2[(size_t)(m.replay_n % R) * (Net2::NI - Net::NI)]);
                         m.replay_val[m.replay_n % R] = value;
                         m.replay_ref[m.replay_n % R] = ref;
                         m.replay_s0[m.replay_n % R] = s0;
@@ -1643,6 +1784,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                             m.net.forward();
                             m.net.train(m.replay_ref[j], m.replay_s0[j], m.replay_val[j], net_lr);
                             std::copy(m.net.x, m.net.x + Net::NI, m.net2.x);
+                            std::copy(&m.replay_x2[(size_t)j * (Net2::NI - Net::NI)], &m.replay_x2[(size_t)(j + 1) * (Net2::NI - Net::NI)], m.net2.x + Net::NI);
                             m.net2.forward();
                             m.net2.train(m.replay_ref[j], m.replay_s0[j], m.replay_val[j], NET2_LR);
                         }
