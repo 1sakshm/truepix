@@ -469,7 +469,7 @@ struct Layer {
 struct Net {
     // Outputs: for each of K logistic components a centre, a log width and a weight logit.
     static const int K = 3;
-    static const int NI = 150, NH = 128, NH2 = 32, NO = 3 * K;
+    static const int NI = 160, NH = 128, NH2 = 32, NO = 3 * K;
     Layer layer[3];
     float x[NI], a1[NH], h1[NH], a2[NH2], h2[NH2], out[NO], g1[NH], g2[NH2];
     void init(u32 seed) {
@@ -1320,6 +1320,15 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     for (auto& o : {std::make_pair(-1, 0), std::make_pair(0, -1), std::make_pair(-1, -1), std::make_pair(1, -1), std::make_pair(-2, 0), std::make_pair(0, -2)})
                         nx[k++] = m.spent_at(x + o.first, y + o.second, pl) * 0.25f - 0.5f;
                     nx[k++] = idx > 0 ? m.spent_at(x, y, order[idx - 1]) * 0.25f - 0.5f : 0.f;
+                    for (auto& o : {std::make_pair(-2, -1), std::make_pair(2, -1), std::make_pair(-1, -2), std::make_pair(1, -2), std::make_pair(-3, 0), std::make_pair(0, -3)})
+                        nx[k++] = m.spent_at(x + o.first, y + o.second, pl) * 0.25f - 0.5f;
+                    for (int b = 0; b < 2; b++) {
+                        if (b < idx) {
+                            const int q = order[idx - 1 - b];
+                            nx[k++] = m.spent_at(x - 1, y, q) * 0.25f - 0.5f;
+                            nx[k++] = m.spent_at(x, y - 1, q) * 0.25f - 0.5f;
+                        } else { nx[k++] = 0.f; nx[k++] = 0.f; }
+                    }
                     while (k < Net::NI) nx[k++] = 0.f;
                     m.net.forward();
                 }
