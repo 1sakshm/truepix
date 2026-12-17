@@ -1343,6 +1343,9 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         int cw = quant_signed(W - m.at(x - 1, y, g) - dP), cn = quant_signed(N - m.at(x, y - 1, g) - dP);
                         int cne = quant_signed(NE - m.at(x + 1, y - 1, g) - dP);
                         m.ctx[11] = hash32(hash32(pmix + 12, dq), cw * 256 + cn * 16 + cne);
+                        int known = idx > 1 ? m.at(x, y, order[idx - 1]) : 0;
+                        // The earlier planes' exact values here, with P: a joint colour histogram, after paq8px.
+                        m.ctx[10] = hash32(hash32(pmix + 11, m.at(x, y, g) | known << 8), P);
                     }
                 }
                 int value = ENC ? src->data[(y * w + x) * c + pl] : 0;
