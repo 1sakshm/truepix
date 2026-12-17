@@ -53,6 +53,8 @@ using u16 = uint16_t;
 using u32 = uint32_t;
 
 static const int PAD = 4;
+// Later planes wait until earlier planes are this many rows and columns ahead.
+static const int LOOK = 2;
 
 struct Image {
     int w = 0, h = 0, c = 0;
@@ -659,9 +661,9 @@ struct Model {
         static const int OWN[][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2}, {1, -2}, {-2, -1}, {2, -1},
                                      {-1, -2}, {-3, 0}, {0, -3}, {2, -2}, {-2, -2}, {3, -1}, {-3, -1}, {1, -3}, {-1, -3},
                                      {3, -2}, {-3, -2}, {2, -3}, {-2, -3}, {3, -3}, {-3, -3}, {-4, 0}, {0, -4}, {1, -4}, {-1, -4}, {4, -1}, {-4, -1}};
-        static const int CROSS[][2] = {{0, 0}, {-1, 0}, {0, -1}, {1, -1}, {-1, -1}, {1, 0}, {0, 1}, {-1, 1}, {1, 1}};
+        static const int CROSS[][2] = {{0, 0}, {-1, 0}, {0, -1}, {1, -1}, {-1, -1}, {1, 0}, {0, 1}, {-1, 1}, {1, 1}, {0, 2}, {2, 0}, {-1, 2}, {1, 2}};
         static const int OWN_N[NOLS] = {18, 10, 5, 30, 12, 24};
-        static const int CROSS_N[NOLS] = {9, 4, 2, 9, 9, 5};
+        static const int CROSS_N[NOLS] = {13, 4, 2, 13, 13, 5};
         static const double LAMBDA[NOLS] = {0.9985, 0.995, 0.97, 0.9995, 0.999, 0.9975};
         static const int EVERY[NOLS] = {16, 8, 4, 32, 8, 16};
         for (int k = 0; k < NOLS; k++) {
@@ -1082,7 +1084,7 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
         for (int x = 0; x < w; x++) {
             {
                 // Wait until the previous plane has finished the pixel below and right of this one.
-                const long need = std::min((long)w * h, (long)(y + 1) * w + std::min(x + 1, w - 1) + 1);
+                const long need = std::min((long)w * h, (long)(y + LOOK) * w + std::min(x + LOOK, w - 1) + 1);
                 if (ahead && seen < need)
                     while ((seen = ahead->load(std::memory_order_acquire)) < need) {
 #ifndef TRUEPIX_SERIAL
@@ -1672,8 +1674,9 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
             }
             if (x == w - 1)
                 for (int i = 1; i < PAD; i++) m.at(w - 1 + i, y, pl) = m.at(w - 1, y, pl);
-            if (x == w - 1 && y == h - 1)  // the row below the image, for the next plane's look below
-                for (int i = -PAD; i < w + PAD; i++) m.at(i, h, pl) = m.at(i, h - 1, pl);
+            if (x == w - 1 && y == h - 1)  // the rows below the image, for the next plane's look below
+                for (int r = 0; r < LOOK; r++)
+                    for (int i = -PAD; i < w + PAD; i++) m.at(i, h + r, pl) = m.at(i, h - 1, pl);
             if (x == w - 1 || (x + 1) % PUBLISH_EVERY == 0) mine.store((long)y * w + x + 1, std::memory_order_release);
         }
     }
