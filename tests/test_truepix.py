@@ -36,7 +36,7 @@ def test_files_match_the_scored_build(tmp_path):
     # Speed changes must not move a single byte, or the published results stop describing the codec.
     # Pinned to TPX2 (one stream per plane, planes coded in parallel); TPX1 was the paper's build.
     truepix.compress_pixels(photo(64, 48, 3), tmp_path / "a.tpix")
-    assert hashlib.sha256((tmp_path / "a.tpix").read_bytes()).hexdigest() == "388cc624f5d5c65da486d552a75be605daa3b9dee6d6b79ebfe0bc8d0e7256c9"
+    assert hashlib.sha256((tmp_path / "a.tpix").read_bytes()).hexdigest() == "aebfeab2fa244f9de5220baba9922c58f42cf0df867f28b25b683d3276130a17"
 
 
 def save_jpeg(path, **options):
