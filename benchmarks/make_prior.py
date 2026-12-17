@@ -33,7 +33,7 @@ def layout():
     """The model's sizes, read from truepix-core.cpp so this script never goes stale."""
     src = (ROOT / "truepix-core.cpp").read_text()
     values = {}
-    for name in ("NCTX", "NPARAM", "NLOCAL", "NNET", "NRAW", "NODES", "NMIX"):
+    for name in ("NCTX", "NPARAM", "NLOCAL", "NNET", "NNET2", "NRAW", "NODES", "NMIX"):
         found = re.findall(rf"static const int {name} = (\d+);", src)
         if len(found) != 1:
             raise SystemExit(f"make_prior.py: expected one definition of {name} in truepix-core.cpp, found {len(found)}")
@@ -42,8 +42,8 @@ def layout():
 
 
 L = layout()
-NCTX, NPARAM, NLOCAL, NNET, NRAW, NODES, NMIX = (L[k] for k in ("NCTX", "NPARAM", "NLOCAL", "NNET", "NRAW", "NODES", "NMIX"))
-NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1  # must match NINPUT in truepix-core.cpp; its static_asserts check
+NCTX, NPARAM, NLOCAL, NNET, NNET2, NRAW, NODES, NMIX = (L[k] for k in ("NCTX", "NPARAM", "NLOCAL", "NNET", "NNET2", "NRAW", "NODES", "NMIX"))
+NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1 + NNET2  # must match NINPUT in truepix-core.cpp; its static_asserts check
 PARTS = [("MIX", (NMIX - 1) * 32 * NINPUT), ("BLEND", 4 * 8 * NRAW), ("MAE", 4 * 16 * NPARAM),
          ("LSCALE", NLOCAL)]
 
