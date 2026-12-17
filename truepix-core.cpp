@@ -680,7 +680,7 @@ struct Model {
             planes[k][plane] = pl;
             reach[k][plane].clear();
             for (size_t i = 0; i < off.size(); i++) reach[k][plane].push_back(off[i].second * stride + off[i].first * c + pl[i]);
-            for (int phase = 0; phase < 4; phase++) ols[k][plane * 4 + phase].init((int)off.size(), LAMBDA[k], EVERY[k]);
+            for (int phase = 0; phase < 4; phase++) ols[k][plane * 4 + phase].init((int)off.size(), plane > 0 ? 1 - (1 - LAMBDA[k]) * 0.7 : LAMBDA[k], EVERY[k]);
         }
     }
 
