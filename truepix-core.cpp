@@ -469,7 +469,7 @@ struct Layer {
 struct Net {
     // Outputs: for each of K logistic components a centre, a log width and a weight logit.
     static const int K = 3;
-    static const int NI = 160, NH = 128, NH2 = 32, NO = 3 * K;
+    static const int NI = 164, NH = 128, NH2 = 32, NO = 3 * K;
     Layer layer[3];
     float x[NI], a1[NH], h1[NH], a2[NH2], h2[NH2], out[NO], g1[NH], g2[NH2];
     void init(u32 seed) {
@@ -643,9 +643,9 @@ struct Model {
         static const int OWN[][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2}, {1, -2}, {-2, -1}, {2, -1},
                                      {-1, -2}, {-3, 0}, {0, -3}, {2, -2}, {-2, -2}, {3, -1}, {-3, -1}, {1, -3}, {-1, -3},
                                      {3, -2}, {-3, -2}, {2, -3}, {-2, -3}, {3, -3}, {-3, -3}, {-4, 0}, {0, -4}, {1, -4}, {-1, -4}, {4, -1}, {-4, -1}};
-        static const int CROSS[][2] = {{0, 0}, {-1, 0}, {0, -1}, {1, -1}, {-1, -1}, {1, 0}, {0, 1}};
+        static const int CROSS[][2] = {{0, 0}, {-1, 0}, {0, -1}, {1, -1}, {-1, -1}, {1, 0}, {0, 1}, {-1, 1}, {1, 1}};
         static const int OWN_N[NOLS] = {18, 10, 5, 30, 12, 24};
-        static const int CROSS_N[NOLS] = {7, 4, 2, 7, 7, 5};
+        static const int CROSS_N[NOLS] = {9, 4, 2, 9, 9, 5};
         static const double LAMBDA[NOLS] = {0.9985, 0.995, 0.97, 0.9995, 0.999, 0.9975};
         static const int EVERY[NOLS] = {16, 8, 4, 32, 8, 16};
         for (int k = 0; k < NOLS; k++) {
@@ -654,8 +654,7 @@ struct Model {
             for (int i = 0; i < OWN_N[k]; i++) { off.push_back({OWN[i][0], OWN[i][1]}); pl.push_back(order[plane]); }
             for (int q = 0; q < plane; q++)
                 for (int i = 0; i < CROSS_N[k]; i++) {
-                    // Rows below the current one are not decoded yet, so stop at the current row.
-                    if (CROSS[i][1] > 0 || (CROSS[i][1] == 0 && CROSS[i][0] > 0)) continue;
+                    // Earlier planes run a row ahead, so their pixels just right of and below this one are known.
                     off.push_back({CROSS[i][0], CROSS[i][1]});
                     pl.push_back(order[q]);
                 }
@@ -1050,7 +1049,8 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
         m.at(-1, y, pl) = m.at(-2, y, pl) = m.at(-3, y, pl) = y ? m.at(0, y - 1, pl) : 128;
         for (int x = 0; x < w; x++) {
             {
-                const long need = (long)y * w + x + 1;
+                // Wait until the previous plane has finished the pixel below and right of this one.
+                const long need = std::min((long)w * h, (long)(y + 1) * w + std::min(x + 1, w - 1) + 1);
                 if (ahead && seen < need)
                     while ((seen = ahead->load(std::memory_order_acquire)) < need) {
 #ifndef TRUEPIX_SERIAL
@@ -1363,6 +1363,12 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     for (auto& o : {std::make_pair(-1, 0), std::make_pair(0, -1), std::make_pair(-1, -1), std::make_pair(1, -1), std::make_pair(-2, 0), std::make_pair(0, -2)})
                         nx[k++] = m.spent_at(x + o.first, y + o.second, pl) * 0.25f - 0.5f;
                     nx[k++] = idx > 0 ? m.spent_at(x, y, order[idx - 1]) * 0.25f - 0.5f : 0.f;
+                    if (idx > 0) {
+                        // The previous plane right of and below this pixel, against its value here.
+                        int q = order[idx - 1], Cq = m.at(x, y, q);
+                        for (auto& o : {std::make_pair(1, 0), std::make_pair(0, 1), std::make_pair(-1, 1), std::make_pair(1, 1)})
+                            nx[k++] = std::max(-6.f, std::min(6.f, (m.at(x + o.first, y + o.second, q) - Cq) * inv0)) * (1.f / 3.f);
+                    } else for (int i = 0; i < 4; i++) nx[k++] = 0.f;
                     for (auto& o : {std::make_pair(-2, -1), std::make_pair(2, -1), std::make_pair(-1, -2), std::make_pair(1, -2), std::make_pair(-3, 0), std::make_pair(0, -3)})
                         nx[k++] = m.spent_at(x + o.first, y + o.second, pl) * 0.25f - 0.5f;
                     for (int b = 0; b < 2; b++) {
@@ -1618,6 +1624,8 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
             }
             if (x == w - 1)
                 for (int i = 1; i < PAD; i++) m.at(w - 1 + i, y, pl) = m.at(w - 1, y, pl);
+            if (x == w - 1 && y == h - 1)  // the row below the image, for the next plane's look below
+                for (int i = -PAD; i < w + PAD; i++) m.at(i, h, pl) = m.at(i, h - 1, pl);
             if (x == w - 1 || (x + 1) % PUBLISH_EVERY == 0) mine.store((long)y * w + x + 1, std::memory_order_release);
         }
     }
