@@ -602,7 +602,7 @@ struct Model {
     OLS diff[2];  // least squares on colour differences against the first and the previous plane
     OLS fast[3];
     OLS dir[4];   // quickly forgetting fits on directional neighbourhoods (colour differences after the first plane)
-    OLS ahead[2];  // later planes: this plane minus the first, with the first plane's shape around and below
+    OLS ahead[3];  // later planes: this plane minus the first, with the first plane's shape around and below
     OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
     static const int NMIX = 14;
@@ -704,6 +704,7 @@ struct Model {
         fast[0].init(6, 0.993, 2); fast[1].init(6, 0.993, 2); fast[2].init(12, 0.99, 2);
         ahead[0].init(29, 0.999, 8);
         ahead[1].init(13, 0.99, 2);
+        ahead[2].init(8, 0.95, 1);
         joint.init(17, 0.998, 8);
         {
             static const int DIR_N[4] = {12, 13, 10, 14};
@@ -1319,6 +1320,32 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                             }
                             g6[6] = Cg + s1 / w1;
                             g6[7] = Cg + s2 / w2;
+                            // Three more in place of weak ones: the same over twelve neighbours with a 3x3 patch
+                            // (and the previous plane's patch), a quickly forgetting fit, and the single most similar neighbour.
+                            static const int P9[9][2] = {{0, 0}, {1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}};
+                            float s3 = 0, w3 = 0, bestd = 1e30f, bestv = 0;
+                            for (int i = 0; i < 12; i++) {
+                                const int X = x + DN[i][0], Y = y + DN[i][1];
+                                const float dv = (float)(m.at(X, Y, pl) - m.at(X, Y, g));
+                                float pd = 0;
+                                for (auto& t : P9) {
+                                    float u = (float)(m.at(X + t[0], Y + t[1], g) - m.at(x + t[0], y + t[1], g));
+                                    pd += u * u;
+                                    if (idx > 1) { float v = (float)(m.at(X + t[0], Y + t[1], q) - m.at(x + t[0], y + t[1], q)); pd += v * v; }
+                                }
+                                float wt = 1.f / ((2.f + pd) * (2.f + pd));
+                                s3 += wt * dv; w3 += wt;
+                                if (i < 4) {
+                                    float a = std::abs((float)(m.at(X, Y, g) - Cg)) + (idx > 1 ? std::abs((float)(m.at(X, Y, q) - Cq)) : 0.f);
+                                    if (a < bestd) { bestd = a; bestv = dv; }
+                                }
+                            }
+                            cand[5] = Cg + s3 / w3;
+                            cand[23] = Cg + bestv;
+                            double* a2 = m.ahead[2].x.data();
+                            for (int i = 0; i < 4; i++) a2[i] = a0[i];
+                            for (int i = 0; i < 4; i++) a2[4 + i] = a0[12 + i];
+                            cand[13] = std::max(-32.f, std::min(287.f, (float)(Cg + m.ahead[2].predict())));
                         }
                     } else {
                         int NNE2 = m.at(x + 1, y - 2, pl), NWW = m.at(x - 2, y - 1, pl);
