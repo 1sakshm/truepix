@@ -1298,19 +1298,14 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                                 a0[k0++] = idx > 1 ? m.at(x + QR[i][0], y + QR[i][1], q) - m.at(x + QR[i][0], y + QR[i][1], g) : 0;
                             g6[4] = std::max(-32.f, std::min(287.f, (float)(Cg + m.ahead[0].predict())));
                             g6[5] = std::max(-32.f, std::min(287.f, (float)(Cg + m.ahead[1].predict())));
-                            // The colour differences of neighbours whose first plane (and previous plane) looks like it
-                            // does here: by the sample alone, and by a small patch that reaches below.
+                            // The colour differences of neighbours whose first plane looks like it does here,
+                            // by a small patch that reaches below.
                             static const int BN[8][2] = {{-1, 0}, {0, -1}, {-1, -1}, {1, -1}, {-2, 0}, {0, -2}, {-2, -1}, {2, -1}};
                             static const int PT[5][2] = {{0, 0}, {1, 0}, {0, 1}, {-1, 0}, {0, -1}};
-                            float s1 = 0, w1 = 0, s2 = 0, w2 = 0;
+                            float s2 = 0, w2 = 0;
                             for (auto& o : BN) {
                                 const int X = x + o[0], Y = y + o[1];
                                 const float dv = (float)(m.at(X, Y, pl) - m.at(X, Y, g));
-                                float a = (float)(m.at(X, Y, g) - Cg);
-                                float dist = a * a;
-                                if (idx > 1) { float b = (float)(m.at(X, Y, q) - Cq); dist += b * b; }
-                                float wt = 1.f / (1.f + dist);
-                                s1 += wt * dv; w1 += wt;
                                 float pd = 0;
                                 for (auto& t : PT) {
                                     float u = (float)(m.at(X + t[0], Y + t[1], g) - m.at(x + t[0], y + t[1], g));
