@@ -602,7 +602,7 @@ struct Model {
     OLS diff[2];  // least squares on colour differences against the first and the previous plane
     OLS fast[3];
     OLS dir[4];   // quickly forgetting fits on directional neighbourhoods (colour differences after the first plane)
-    OLS ahead[3];  // later planes: this plane minus the first, with the first plane's shape around and below
+    OLS ahead[4];  // later planes: this plane minus the first, with the first plane's shape around and below
     OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
     static const int NMIX = 14;
@@ -705,6 +705,7 @@ struct Model {
         ahead[0].init(29, 0.999, 8);
         ahead[1].init(13, 0.99, 2);
         ahead[2].init(8, 0.95, 1);
+        ahead[3].init(60, 0.9995, 32);
         joint.init(17, 0.998, 8);
         {
             static const int DIR_N[4] = {12, 13, 10, 14};
@@ -1318,7 +1319,22 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                                 float wt2 = 1.f / (4.f + pd);
                                 s2 += wt2 * dv; w2 += wt2;
                             }
-                            g6[6] = Cg + s1 / w1;
+                            {
+                                // A wide, slow fit: all 24 differences above and left, the first plane's 5x5 around
+                                // this pixel, and the previous plane's difference from the first on its 3x3 and two ahead.
+                                double* a3 = m.ahead[3].x.data();
+                                int k3 = 0;
+                                for (int i = 0; i < Model::NDIFF; i++) a3[k3++] = m.at(x + DN[i][0], y + DN[i][1], pl) - m.at(x + DN[i][0], y + DN[i][1], g);
+                                for (int dy = -2; dy <= 2; dy++)
+                                    for (int dx = -2; dx <= 2; dx++)
+                                        if (dx || dy) a3[k3++] = m.at(x + dx, y + dy, g) - Cg;
+                                for (int dy = -1; dy <= 2; dy++)
+                                    for (int dx = -1; dx <= 1; dx++)
+                                        if (dy < 2 || dx == 0) a3[k3++] = idx > 1 ? m.at(x + dx, y + dy, q) - m.at(x + dx, y + dy, g) : 0;
+                                a3[k3++] = idx > 1 ? m.at(x + 2, y, q) - m.at(x + 2, y, g) : 0;
+                                a3[k3++] = idx > 1 ? m.at(x + 1, y + 2, q) - m.at(x + 1, y + 2, g) : 0;
+                                g6[6] = std::max(-32.f, std::min(287.f, (float)(Cg + m.ahead[3].predict())));
+                            }
                             g6[7] = Cg + s2 / w2;
                             // Three more in place of weak ones: the same over twelve neighbours with a 3x3 patch
                             // (and the previous plane's patch), a quickly forgetting fit, and the single most similar neighbour.
