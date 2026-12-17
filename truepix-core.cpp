@@ -320,6 +320,7 @@ struct APM {
     float a = 0;
     void init(int contexts) {
         t.resize(contexts * 33);
+        cnt.assign(contexts, 0);
         for (int c = 0; c < contexts; c++)
             for (int i = 0; i < 33; i++) t[c * 33 + i] = squash((i - 16) * 0.75f);
     }
@@ -329,6 +330,14 @@ struct APM {
         a = pos - i;
         idx = ctx * 33 + i;
         return t[idx] * (1 - a) + t[idx + 1] * a;
+    }
+    // For the image model: a rate that starts high for each context and settles to a floor.
+    std::vector<int> cnt;  // updates per context
+    void update_counted(int bit, float floor_rate) {
+        int& n = cnt[idx / 33];
+        const float rate = std::max(floor_rate, 1.f / ((float)n * 0.15f + 1.5f));
+        if (n < 1 << 20) n++;
+        update(bit, rate);
     }
     void update(int bit, float rate) {
         t[idx] += (bit - t[idx]) * rate * (1 - a);
@@ -1003,10 +1012,10 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
         m.dec2.update(m.dhid, &g, DEC_LR);
         m.dec1.update(m.dx, m.dgrad, DEC_LR);
     }
-    m.apm[0].update(bit, 0.01f);
-    m.apm[1].update(bit, 0.01f);
-    m.apm[2].update(bit, 0.01f);
-    m.apm[3].update(bit, 0.01f);
+    m.apm[0].update_counted(bit, 0.001f);
+    m.apm[1].update_counted(bit, 0.001f);
+    m.apm[2].update_counted(bit, 0.001f);
+    m.apm[3].update_counted(bit, 0.001f);
     // Done in arrays so the divisions run side by side.
     int fast[NCTX], slow[NCTX], seen[NCTX];
     for (int i = 0; i < NCTX; i++) {
