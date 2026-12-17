@@ -577,7 +577,7 @@ struct Model {
     float inputs[NINPUT];
     // A second network gives the final mixer one more input: the probability of each decision,
     // from every mixer input plus the decision type, through 32 hidden units.
-    static const int NSECOND = NMIX + 1;
+    static const int NSECOND = NMIX + 2;  // the mixers, the decision network and the network's mixture
     static const int NDX = NINPUT + 21, NDH = 32;
     Layer dec1, dec2;
     float dx[NDX], da[NDH], dhid[NDH], dz = 0, dgrad[NDH];
@@ -930,6 +930,7 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
         m.dec2.forward(m.dhid, &m.dz);
         m.dz = std::max(-14.f, std::min(14.f, m.dz));
         m.second[Model::NMIX] = m.dz;
+        m.second[Model::NMIX + 1] = m.net_st;
     }
     float st = m.final_mix.mix(m.second, node);
     float p0 = m.final_mix.pr;  // the same squash of the same value
