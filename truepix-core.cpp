@@ -1053,16 +1053,18 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                                                                  {1, -2}, {-2, -1}, {2, -1}, {-1, -2}, {-3, 0}, {0, -3},
                                                                  {2, -2}, {-2, -2}, {3, -1}, {-3, -1}, {1, -3}, {-1, -3},
                                                                  {3, -2}, {-3, -2}, {2, -3}, {-2, -3}, {-4, 0}, {0, -4}};
-                        for (int t = 0; t < 2; t++) {
+                        const int fits = idx > 1 ? 2 : 1;  // the second fit would repeat the first for the second plane
+                        for (int t = 0; t < fits; t++) {
                             int r = t == 0 ? g : q;
                             double* dx = m.diff[t].x.data();
                             for (int i = 0; i < Model::NDIFF; i++)
                                 dx[i] = m.at(x + DN[i][0], y + DN[i][1], pl) - m.at(x + DN[i][0], y + DN[i][1], r);
                         }
                         g4[6] = std::max(-32.f, std::min(287.f, (float)(Cg + m.diff[0].predict())));
-                        g4[7] = std::max(-32.f, std::min(287.f, (float)(Cq + m.diff[1].predict())));
+                        g4[7] = idx > 1 ? std::max(-32.f, std::min(287.f, (float)(Cq + m.diff[1].predict()))) : g4[6];
                         float* g5 = cand + 32;
-                        for (int t = 0; t < 2; t++) {
+                        g5[1] = 0.f;
+                        for (int t = 0; t < fits; t++) {
                             int r = t == 0 ? g : q;
                             double* fx = m.fast[t].x.data();
                             for (int i = 0; i < 6; i++) fx[i] = m.at(x + DN[i][0], y + DN[i][1], pl) - m.at(x + DN[i][0], y + DN[i][1], r);
@@ -1143,6 +1145,22 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         g5[5] = (raw[0] + raw[1] + raw[2]) / 3.f;
                         g5[6] = (float)(2 * W - m.at(x - 2, y, pl) + 2 * N - NN) * 0.5f;
                         g5[7] = (ols_p[3] + ols_p[5]) * 0.5f;
+                    }
+                    if (idx == 1) {
+                        // For the second plane the previous plane is the first, so eight of the candidates
+                        // above repeat others: put more colour trends in their slots.
+                        int g = order[0], Cg = m.at(x, y, g);
+                        auto G = [&](int dx, int dy) { return (int)m.at(x + dx, y + dy, g); };
+                        auto px = [&](int dx, int dy) { return (int)m.at(x + dx, y + dy, pl); };
+                        int NEE = px(2, -1), NNEE = px(2, -2), NWW = px(-2, -1), WWW = px(-3, 0), NNN = px(0, -3);
+                        cand[14] = (float)(Cg + (W + NEE - NE) - (G(-1, 0) + G(2, -1) - G(1, -1)));
+                        cand[25] = (float)(Cg + (NE + NW - NN) - (G(1, -1) + G(-1, -1) - G(0, -2)));
+                        cand[29] = (float)(Cg + (NW + W - NWW) - (G(-1, -1) + G(-1, 0) - G(-2, -1)));
+                        cand[31] = (float)(Cg + (2 * NE - NNEE) - (2 * G(1, -1) - G(2, -2)));
+                        cand[33] = NW + (Cg - G(-1, -1)) * 0.5f;
+                        cand[37] = Cg + ((W + NE) - (G(-1, 0) + G(1, -1))) * 0.5f;
+                        cand[38] = (float)(Cg + (W + WW - WWW) - (G(-1, 0) + G(-2, 0) - G(-3, 0)));
+                        cand[39] = (float)(Cg + (N + NN - NNN) - (G(0, -1) + G(0, -2) - G(0, -3)));
                     }
                     // Stacked least squares, and a blend weighted by each candidate's nearby errors.
                     double* sx = m.stack.x.data();
@@ -1368,9 +1386,9 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 m.stack.update(value - base);
                 if (idx > 0) {
                     m.diff[0].update(value - m.at(x, y, order[0]));
-                    m.diff[1].update(value - m.at(x, y, order[idx - 1]));
+                    if (idx > 1) m.diff[1].update(value - m.at(x, y, order[idx - 1]));
                     m.fast[0].update(value - m.at(x, y, order[0]));
-                    m.fast[1].update(value - m.at(x, y, order[idx - 1]));
+                    if (idx > 1) m.fast[1].update(value - m.at(x, y, order[idx - 1]));
                     m.joint.update(value - m.at(x, y, order[0]));
                     for (auto& o : m.dir) o.update(value - m.at(x, y, order[0]));
                     for (auto& o : m.dir2) o.update(value - base);
