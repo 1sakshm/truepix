@@ -401,7 +401,8 @@ struct Canvas {
 // nearby error, and outputs the location and width of a logistic distribution for the sample. It is
 // trained by gradient descent on the logistic's negative log likelihood as coding proceeds. Sums run
 // in a fixed order (the inner loops are element-wise over hidden units), so every build agrees.
-static const float NET_LR = 0.0003f, NET_BETA = 0.001f;
+// The pixel network learns at half the decision network's rate: slower was better on every dev crop.
+static const float NET_LR = 0.00015f, DEC_LR = 0.0003f, NET_BETA = 0.001f;
 // One fully connected layer, w[i * no + j], whose last input is a constant 1. Steps are scaled per
 // input and per output by running root mean squares, an inexpensive stand-in for Adam.
 struct Layer {
@@ -999,8 +1000,8 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
         float g = squash(m.dz) - (float)bit;
         m.dec2.backprop(&g, m.dgrad);
         for (int j = 0; j < Model::NDH; j++) m.dgrad[j] = m.da[j] > 0.f ? m.dgrad[j] : 0.01f * m.dgrad[j];
-        m.dec2.update(m.dhid, &g, NET_LR);
-        m.dec1.update(m.dx, m.dgrad, NET_LR);
+        m.dec2.update(m.dhid, &g, DEC_LR);
+        m.dec1.update(m.dx, m.dgrad, DEC_LR);
     }
     m.apm[0].update(bit, 0.01f);
     m.apm[1].update(bit, 0.01f);
