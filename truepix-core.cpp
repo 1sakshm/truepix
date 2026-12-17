@@ -1012,6 +1012,18 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         cand[12] = (float)(Cg + (W + N - NW) - (G(-1, 0) + G(0, -1) - G(-1, -1)));
                         cand[13] = N + (Cg - G(0, -1)) * 0.5f;
                         cand[23] = W + (Cg - G(-1, 0)) * 0.5f;
+                        if (idx > 1) {
+                            int q = order[idx - 1], Cq = m.at(x, y, q);
+                            auto Q = [&](int dx, int dy) { return (int)m.at(x + dx, y + dy, q); };
+                            cand[18] = (float)(Cq + (W + N - NW) - (Q(-1, 0) + Q(0, -1) - Q(-1, -1)));
+                            cand[19] = (float)(Cq + (2 * N - NN) - (2 * Q(0, -1) - Q(0, -2)));
+                            cand[20] = (float)(Cq + (2 * W - WW) - (2 * Q(-1, 0) - Q(-2, 0)));
+                        } else {
+                            cand[18] = NE + (Cg - G(1, -1)) * 0.5f;
+                            cand[19] = (W + N - NW) + (Cg - (G(-1, 0) + G(0, -1) - G(-1, -1))) * 0.5f;
+                            int NNW = m.at(x - 1, y - 2, pl);
+                            cand[20] = (float)(Cg + (N + NW - NNW) - (G(0, -1) + G(-1, -1) - G(-1, -2)));
+                        }
                     }
                     float* g4 = cand + 24;
                     if (idx > 0) {
