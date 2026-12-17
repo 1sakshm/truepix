@@ -483,7 +483,7 @@ struct Layer {
 struct Net {
     // Outputs: for each of K logistic components a centre, a log width and a weight logit.
     static const int K = 3;
-    static const int NI = 164, NH = 128, NH2 = 32, NO = 3 * K;
+    static const int NI = 172, NH = 128, NH2 = 32, NO = 3 * K;
     Layer layer[3];
     float x[NI], a1[NH], h1[NH], a2[NH2], h2[NH2], out[NO], g1[NH], g2[NH2];
     void init(u32 seed) {
@@ -1403,6 +1403,17 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         for (auto& o : {std::make_pair(1, 0), std::make_pair(0, 1), std::make_pair(-1, 1), std::make_pair(1, 1)})
                             nx[k++] = std::max(-6.f, std::min(6.f, (m.at(x + o.first, y + o.second, q) - Cq) * inv0)) * (1.f / 3.f);
                     } else for (int i = 0; i < 4; i++) nx[k++] = 0.f;
+                    if (idx > 0) {
+                        // Two rows and columns ahead in the previous plane, and the first plane's shape here.
+                        int q = order[idx - 1], Cq = m.at(x, y, q);
+                        for (auto& o : {std::make_pair(2, 0), std::make_pair(0, 2), std::make_pair(-1, 2), std::make_pair(1, 2)})
+                            nx[k++] = std::max(-6.f, std::min(6.f, (m.at(x + o.first, y + o.second, q) - Cq) * inv0)) * (1.f / 3.f);
+                        int g = order[0];
+                        auto G = [&](int dx, int dy) { return (float)m.at(x + dx, y + dy, g); };
+                        const float Cg = G(0, 0);
+                        for (float v : {G(1, 0) - G(-1, 0), G(0, 1) - G(0, -1), G(1, 0) + G(-1, 0) - 2 * Cg, G(0, 1) + G(0, -1) - 2 * Cg})
+                            nx[k++] = std::max(-6.f, std::min(6.f, v * inv0)) * (1.f / 3.f);
+                    } else for (int i = 0; i < 8; i++) nx[k++] = 0.f;
                     for (auto& o : {std::make_pair(-2, -1), std::make_pair(2, -1), std::make_pair(-1, -2), std::make_pair(1, -2), std::make_pair(-3, 0), std::make_pair(0, -3)})
                         nx[k++] = m.spent_at(x + o.first, y + o.second, pl) * 0.25f - 0.5f;
                     for (int b = 0; b < 2; b++) {
