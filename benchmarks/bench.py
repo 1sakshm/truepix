@@ -182,6 +182,8 @@ def cached(name, path):
     if f.exists():
         return json.loads(f.read_text())
     r = RIVALS[name](path)
+    if r["bytes"] < 1000:  # a failed run (killed, out of memory) leaves a stub; never cache it
+        raise RuntimeError(f"{name} wrote only {r['bytes']} bytes for {path.name}")
     f.write_text(json.dumps(r))
     return r
 
