@@ -274,7 +274,13 @@ static const int NRAW = 14;  // the last is the network's
 static const int NLOCAL = 48;  // distributions scaled by each predictor's own nearby errors
 static const int NNET = 12;  // distributions from the network: 8 around its summary, its 3 components and their mixture
 static const int NNET2 = 4;  // a second, slower network: its 3 components and their mixture
-static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1 + NNET2;
+// Residual histograms, after paq8px's ResidualMap: for 16 chosen candidates, counts of
+// (value - round(candidate)) in 256 circular bins, one histogram per selector bucket. Three
+// selectors: the candidate's nearby error, what the neighbours cost, and the candidate's
+// offset from P in half steps. Each histogram gives one mixer input per decision.
+static const int RM_N = 16, RM_S = 3, RM_CTX = 32, RM_LIMIT = 1023;
+static const int NRM = RM_N * RM_S;
+static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1 + NNET2 + NRM;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
 
@@ -634,6 +640,8 @@ struct Model {
     float netw2[Net::K];
     const struct Params* netc2 = nullptr;
     float lscale[NLOCAL];  // learned width factor for each local distribution
+    std::vector<u16> rm_sums;  // prefix sums: 256 per histogram
+    int rm_base[NRM], rm_pred[NRM];  // each histogram's offset in rm_sums, and its rounded candidate
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
     float sample_cost = 0;
     float& spent_at(int x, int y, int p) { return cv->spent[(size_t)(y + PAD) * stride + (x + PAD) * c + p]; }
@@ -734,6 +742,7 @@ struct Model {
         for (auto& t : tables) t.assign(1 << TABLE_BITS, Counter());
         lerr.assign((size_t)3 * (w + 2 * PAD) * NLOCAL, 4.f);
         for (auto& v : lscale) v = 0.6f;
+        rm_sums.assign((size_t)NRM * RM_CTX * 256, 0);
         stack.init(NLOCAL - 1, 0.9995, 8);
         for (auto& o : diff) o.init(NDIFF, 0.999, 8);
         fast[0].init(6, 0.993, 2); fast[1].init(6, 0.993, 2); fast[2].init(12, 0.99, 2);
@@ -1007,6 +1016,20 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
             ns += m.netw2[i] * no[i];
         }
         in[k++] = stretch(clamp_p((ys + 1e-7f) / (ys + ns + 2e-7f)));
+    }
+    for (int j = 0; j < NRM; j++) {
+        // Counts of the residual histogram over the decision's two value ranges.
+        const u16* s = &m.rm_sums[(size_t)m.rm_base[j]];
+        const int pk = m.rm_pred[j];
+        auto range = [&](int lo, int hi) {
+            const int a = (lo - pk + 128) & 255, end = a + hi - lo;
+            const int before = a ? s[a - 1] : 0;
+            return end < 256 ? s[end] - before : s[255] - before + s[end - 256];
+        };
+        const int yes = range(plo1, phi1);
+        const int no = phi2 >= plo2 ? range(plo2, phi2) : s[255] - yes;
+        const float p = ((float)yes + 0.4f) / ((float)(yes + no) + 0.8f);
+        in[k++] = STRETCH[(int)(p * 4096.f)];
     }
 
     int nc = std::min(node, 31);
@@ -1635,6 +1658,27 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                         if (i == 0 || e < best_e) { best_e = e; best_i = i; }
                     }
                     m.best_ctx = best_i * 16 + quant_log((int)(best_e * 4.f));
+                    float lost = 0.f;
+                    for (auto& o : {std::make_pair(-1, 0), std::make_pair(0, -1), std::make_pair(-1, -1), std::make_pair(1, -1), std::make_pair(-2, 0), std::make_pair(0, -2)})
+                        lost += m.spent_at(x + o.first, y + o.second, pl);
+                    const int lossq = std::min(31, (int)(lost * 0.25f));
+                    // Candidates by index; 48 is the network's centre, 49 the stacked fit, 50 the error-weighted
+                    // blend (these three take the blend's nearby error).
+                    static const int PICK_RM[RM_N] = {7, 48, 49, 50, 0, 1, 2, 3, 16, 17, 4, 5, 6, 8, 9, 10};
+                    const float more[3] = {net_mu, raw[11], raw[12]};
+                    for (int r = 0; r < RM_N; r++) {
+                        const int i = PICK_RM[r];
+                        const float mu_i = i < NLOCAL ? mus[i] : more[i - NLOCAL], e_i = i < NLOCAL ? es[i] : es[7];
+                        const int pk = std::max(0, std::min(255, round_float(mu_i)));
+                        const int q1 = std::min(31, (int)(std::sqrt(e_i) * 8.f));
+                        const int off = std::max(-15, std::min(16, round_float((mu_i - (float)P) * 2.f))) + 15;
+                        for (int t = 0; t < RM_S; t++) {
+                            const int j = t * RM_N + r;
+                            const int q = t == 0 ? q1 : t == 1 ? lossq : off;
+                            m.rm_pred[j] = pk;
+                            m.rm_base[j] = (j * RM_CTX + q) * 256;
+                        }
+                    }
                 }
                 m.local = loc;
                 // The network's distribution at several widths, and its width around the blend.
@@ -1768,6 +1812,12 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 }
 
                 m.at(x, y, pl) = (u8)value;
+                for (int j = 0; j < NRM; j++) {
+                    u16* hs = &m.rm_sums[(size_t)m.rm_base[j]];
+                    for (int b = (value - m.rm_pred[j] + 128) & 255; b < 256; b++) hs[b]++;
+                    if (hs[255] >= RM_LIMIT)
+                        for (int b = 0; b < 256; b++) hs[b] >>= 1;
+                }
                 m.spent_at(x, y, pl) = std::min(m.sample_cost, 16.f);
                 m.err(x, y, pl) = (short)(value - P);
                 m.stack.update(value - base);
