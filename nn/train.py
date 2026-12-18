@@ -40,11 +40,16 @@ def main():
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--noaug", action="store_true", help="no dihedral augmentation; pad every image once (fast on CPU)")
+    ap.add_argument("--allow-cpu", action="store_true", help="permit training on the CPU (slow, and the CPU is shared)")
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     a = ap.parse_args()
     torch.set_num_threads(2)
     torch.manual_seed(a.seed)
     dev = torch.device(a.device)
+    if dev.type != "cuda":
+        if not a.allow_cpu:
+            sys.exit("ERROR: CUDA is not available (torch.cuda.is_available() = %s). Refusing to train on the CPU; pass --allow-cpu to override." % torch.cuda.is_available())
+        print("WARNING: TRAINING ON THE CPU, NOT THE GPU", file=sys.stderr, flush=True)
     torch.backends.cuda.matmul.allow_tf32 = True
     cfg = tpnn.Config(a.R, a.C, a.PR, a.PC, [int(h) for h in a.hidden.split(",")], a.K, a.norm)
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runs", a.name)
