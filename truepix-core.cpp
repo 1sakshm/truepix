@@ -35,6 +35,11 @@
 #include "truepix-netprior.h"
 #define TRUEPIX_HAVE_NETPRIOR 1
 #endif
+// A fixed network trained offline on photos (nn/ on the tp-nn branch), as extra mixer inputs.
+#if !defined(TRUEPIX_NO_OFFNET) && __has_include("truepix-offnet.h")
+#include "truepix-offnet.h"
+#define TRUEPIX_HAVE_OFFNET 1
+#endif
 
 #if !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0
 #error "Truepix needs strict float evaluation: on 32-bit x86 build with -msse2 -mfpmath=sse"
@@ -274,7 +279,8 @@ static const int NRAW = 14;  // the last is the network's
 static const int NLOCAL = 48;  // distributions scaled by each predictor's own nearby errors
 static const int NNET = 12;  // distributions from the network: 8 around its summary, its 3 components and their mixture
 static const int NNET2 = 4;  // a second, slower network: its 3 components and their mixture
-static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1 + NNET2;
+static const int NOFF = 6;  // the offline network: its 5 components and their mixture
+static const int NINPUT = NCTX * 2 + NPARAM + NLOCAL + NNET + 1 + NNET2 + NOFF;
 static const int NODES = 80;
 static const int TABLE_BITS = 19;
 
@@ -598,6 +604,49 @@ struct Net {
     }
 };
 
+// The offline network: a fixed perceptron with leaky rectified hidden units, trained on photos on a
+// GPU, that reads a causal window of this plane and a window of the earlier planes reaching two rows
+// and columns ahead, all relative to (W + N) / 2 and in units of the local activity, and outputs a
+// mixture of OFF_K logistics. Sums run in a fixed order, so every build agrees.
+struct OffNet {
+    int nl = 0, dims[9] = {};
+    std::vector<float> w[8], b[8];
+    float h0[512], h1[512];
+    void init(int t) {
+#ifdef TRUEPIX_HAVE_OFFNET
+        const int* d = t == 0 ? OFF_DIMS_G : t == 1 ? OFF_DIMS_R : OFF_DIMS_B;
+        const uint32_t* const* W = t == 0 ? OFF_G_W : t == 1 ? OFF_R_W : OFF_B_W;
+        const uint32_t* const* B = t == 0 ? OFF_G_B : t == 1 ? OFF_R_B : OFF_B_B;
+        nl = OFF_NL;
+        for (int l = 0; l <= nl; l++) dims[l] = d[l];
+        for (int l = 0; l < nl; l++) {
+            w[l].resize((size_t)dims[l] * dims[l + 1]);
+            b[l].resize(dims[l + 1]);
+            std::memcpy(w[l].data(), W[l], w[l].size() * sizeof(float));
+            std::memcpy(b[l].data(), B[l], b[l].size() * sizeof(float));
+        }
+#else
+        (void)t;
+#endif
+    }
+    void forward(const float* x, float* out) {
+        const float* in = x;
+        for (int l = 0; l < nl; l++) {
+            const int ni = dims[l], no = dims[l + 1];
+            float* o = l == nl - 1 ? out : (l & 1 ? h1 : h0);
+            for (int j = 0; j < no; j++) o[j] = b[l][j];
+            for (int i = 0; i < ni; i++) {
+                const float xi = in[i];
+                if (xi == 0.f) continue;
+                const float* row = &w[l][(size_t)i * no];
+                for (int j = 0; j < no; j++) o[j] += row[j] * xi;
+            }
+            if (l < nl - 1) for (int j = 0; j < no; j++) o[j] = o[j] > 0.f ? o[j] : 0.01f * o[j];
+            in = o;
+        }
+    }
+};
+
 struct Model {
     int w, h, c;
     int stride;
@@ -633,6 +682,10 @@ struct Model {
     Net net2;
     float netw2[Net::K];
     const struct Params* netc2 = nullptr;
+    OffNet off;
+    bool off_on = false;
+    float offw[8] = {};
+    const struct Params* offc = nullptr;
     float lscale[NLOCAL];  // learned width factor for each local distribution
     std::vector<float> lerr;  // three rows of |value - prediction| for the NLOCAL predictors
     float sample_cost = 0;
@@ -784,6 +837,10 @@ struct Model {
         net.init(plane + 1);
         net2.init(plane + 51);
         load_nets();
+#ifdef TRUEPIX_HAVE_OFFNET
+        off_on = (c == 1 && plane == 0) || (c == 3 && plane < 3 && order[0] == 1 && order[1] == 0 && order[2] == 2);
+        if (off_on) off.init(c == 1 ? 0 : plane);
+#endif
         {
             const int R = w + 16;
             replay_x.assign((size_t)R * Net::NI, 0.f);
@@ -1007,6 +1064,20 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
             ns += m.netw2[i] * no[i];
         }
         in[k++] = stretch(clamp_p((ys + 1e-7f) / (ys + ns + 2e-7f)));
+    }
+    if (m.offc) {
+        // The offline network's components and their mixture.
+        float yes[8], no[8], ys = 0.f, ns = 0.f;
+        for (int i = 0; i < NOFF - 1; i++) {
+            yes[i] = m.offc->mass(i, plo1, phi1);
+            no[i] = phi2 >= plo2 ? m.offc->mass(i, plo2, phi2) : std::max(0.f, m.offc->mass(i, 0, 255) - yes[i]);
+            in[k++] = stretch(clamp_p((yes[i] + 1e-7f) / (yes[i] + no[i] + 2e-7f)));
+            ys += m.offw[i] * yes[i];
+            ns += m.offw[i] * no[i];
+        }
+        in[k++] = stretch(clamp_p((ys + 1e-7f) / (ys + ns + 2e-7f)));
+    } else {
+        for (int i = 0; i < NOFF; i++) in[k++] = 0.f;
     }
 
     int nc = std::min(node, 31);
@@ -1508,6 +1579,66 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                     norm += d[i] * d[i];
                 }
                 const float ref = std::max(0.f, std::min(255.f, blended));
+                Params offc;
+                m.offc = nullptr;
+#ifdef TRUEPIX_HAVE_OFFNET
+                if (m.off_on) {
+                    // Features exactly as nn/tpnn.py: relative to c = (W + N) / 2, in units of s.
+                    static_assert(OFF_K + 1 == NOFF, "truepix-offnet.h does not match NOFF");
+                    float fx[512], fo[3 * OFF_K];
+                    const float Wv = m.at(x - 1, y, pl), Nv = m.at(x, y - 1, pl), NWv = m.at(x - 1, y - 1, pl);
+                    const float NEv = m.at(x + 1, y - 1, pl), WWv = m.at(x - 2, y, pl), NNv = m.at(x, y - 2, pl);
+                    const float oc = 0.5f * (Wv + Nv);
+                    const float os = OFF_NORM_ACT ? 2.f + (std::fabs(Wv - NWv) + std::fabs(Nv - NWv) + std::fabs(Nv - NEv) +
+                                                          std::fabs(Wv - WWv) + std::fabs(Nv - NNv)) / 5.f : 32.f;
+                    const float oinv = 1.f / os, olog = (float)det_log(os);
+                    int k = 0;
+                    auto cl = [](float v) { return std::max(-8.f, std::min(8.f, v)); };
+                    for (int dy = -OFF_R; dy < 0; dy++)
+                        for (int dx = -OFF_C; dx <= OFF_C; dx++) fx[k++] = cl((m.at(x + dx, y + dy, pl) - oc) * oinv);
+                    for (int dx = -OFF_C; dx < 0; dx++) fx[k++] = cl((m.at(x + dx, y, pl) - oc) * oinv);
+                    for (int e = 0; e < idx; e++) {
+                        const int q = order[e];
+                        const float qc = m.at(x, y, q);
+                        for (int dy = -OFF_PR; dy <= 2; dy++)
+                            for (int dx = -OFF_PC; dx <= 2; dx++) fx[k++] = cl((m.at(x + dx, y + dy, q) - qc) * oinv);
+                        fx[k++] = cl((qc - oc) * oinv);
+                    }
+                    fx[k++] = cl(oc / 128.f - 1.f);
+                    fx[k++] = cl(olog - 2.f);
+                    m.off.forward(fx, fo);
+                    const int K = OFF_K;
+                    float top = fo[0], wsum = 0.f;
+                    for (int i = 1; i < K; i++) top = std::max(top, fo[i]);
+                    for (int i = 0; i < K; i++) {
+                        const float mu = std::max(-16.f, std::min(271.f, oc + os * fo[K + i]));
+                        const float ls = std::max(-2.9957323f, std::min(5.2983174f, olog + fo[2 * K + i]));
+                        offc.mu[i] = mu;
+                        offc.s[i] = (float)det_exp(ls);
+                        m.offw[i] = (float)det_exp(std::max(-30.f, fo[i] - top));
+                        wsum += m.offw[i];
+                    }
+                    for (int i = 0; i < K; i++) m.offw[i] /= wsum;
+                    for (int i = K; i < 8; i++) { offc.mu[i] = offc.mu[i % K]; offc.s[i] = offc.s[i % K]; }
+                    m.offc = &offc;
+#ifdef TRUEPIX_OFFSTAT
+                    {
+                        // The offline network's own cost for this sample, for checking the port against nn/.
+                        const int v = src ? src->data[((size_t)y * w + x) * c + pl] : 0;
+                        double p = 0;
+                        for (int i = 0; i < K; i++) {
+                            auto F = [&](double t) { return 1.0 / (1.0 + std::exp(-t)); };
+                            const double up = v == 255 ? 1.0 : F((v + 0.5 - offc.mu[i]) / offc.s[i]);
+                            const double lo = v == 0 ? 0.0 : F((v - 0.5 - offc.mu[i]) / offc.s[i]);
+                            p += m.offw[i] * std::max(1e-12, up - lo);
+                        }
+                        static thread_local double bits = 0; static thread_local long n = 0;
+                        bits -= std::log2(p); n++;
+                        if (n == (long)w * h) fprintf(stderr, "offnet plane %d: %.4f bits/sample\n", idx, bits / n);
+                    }
+#endif
+                }
+#endif
                 // The network's view, relative to the blend and in units of its nearby error.
                 float s0 = 0.75f * es[7] + 0.3f, inv0 = 1.f / s0;
                 {
