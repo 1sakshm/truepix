@@ -57,9 +57,29 @@ def n_inputs(cfg, nprev):
     return len(cur_offsets(cfg.R, cfg.C)) + nprev * (len(prev_offsets(cfg.PR, cfg.PC)) + 1) + 2
 
 
+_OFFS = {}
+
+
+def _offs(kind, R, C, device):
+    key = (kind, R, C, str(device))
+    if key not in _OFFS:
+        o = cur_offsets(R, C) if kind == "cur" else prev_offsets(R, C)
+        _OFFS[key] = (torch.tensor([dx for dx, dy in o], device=device), torch.tensor([dy for dx, dy in o], device=device))
+    return _OFFS[key]
+
+
 def features(P, plane, prev, xs, ys, cfg):
     """P: padded canvas (C, Hp, Wp). plane: channel index being coded. prev: earlier channel indices.
     xs, ys: long tensors of image coordinates. Returns (feat (N, D), centre c, scale s, true value).
+    """
+    Wp = P.shape[2]
+    base = (ys + PAD) * Wp + (xs + PAD)
+    return features_flat(P.reshape(P.shape[0], -1), plane, prev, base, Wp, cfg)
+
+
+def features_flat(F2, plane, prev, base, Wp, cfg):
+    """F2: (C, L) buffer of padded canvases laid end to end; base: flat index of (x, y) for each sample;
+    Wp: padded row length (int, or a tensor with one value per sample).
 
     c = (W + N) / 2.  s = 32 for norm 'fixed'; for norm 'act'
     s = 2 + (|W-NW| + |N-NW| + |N-NE| + |W-WW| + |N-NN|) / 5   (all of the coded plane).
@@ -70,12 +90,11 @@ def features(P, plane, prev, xs, ys, cfg):
       then c / 128 - 1, then log(s) - 2.
     Feature values are clamped to [-8, 8].
     """
-    Wp = P.shape[2]
-    base = (ys + PAD) * Wp + (xs + PAD)
-    Pp = P[plane].reshape(-1)
+    Pp = F2[plane]
+    Wcol = Wp[:, None] if torch.is_tensor(Wp) else Wp
 
     def g(flat, dx, dy):
-        return flat[base + dy * Wp + dx].float()
+        return flat[base + dy * (Wp if not torch.is_tensor(Wp) else Wp) + dx].float()
 
     Wv, Nv, NWv, NEv = g(Pp, -1, 0), g(Pp, 0, -1), g(Pp, -1, -1), g(Pp, 1, -1)
     WWv, NNv = g(Pp, -2, 0), g(Pp, 0, -2)
@@ -85,13 +104,15 @@ def features(P, plane, prev, xs, ys, cfg):
     else:
         s = 2.0 + ((Wv - NWv).abs() + (Nv - NWv).abs() + (Nv - NEv).abs() + (Wv - WWv).abs() + (Nv - NNv).abs()) / 5.0
     inv = 1.0 / s
-    co = torch.tensor([dy * Wp + dx for dx, dy in cur_offsets(cfg.R, cfg.C)], device=P.device)
-    cols = [(Pp[base[:, None] + co[None, :]].float() - c[:, None]) * inv[:, None]]
-    po = torch.tensor([dy * Wp + dx for dx, dy in prev_offsets(cfg.PR, cfg.PC)], device=P.device)
+    cdx, cdy = _offs("cur", cfg.R, cfg.C, F2.device)
+    ci = base[:, None] + cdy[None, :] * Wcol + cdx[None, :]
+    cols = [(Pp[ci].float() - c[:, None]) * inv[:, None]]
+    pdx, pdy = _offs("prev", cfg.PR, cfg.PC, F2.device)
+    pi = base[:, None] + pdy[None, :] * Wcol + pdx[None, :]
     for q in prev:
-        Pq = P[q].reshape(-1)
+        Pq = F2[q]
         qc = Pq[base].float()
-        cols.append((Pq[base[:, None] + po[None, :]].float() - qc[:, None]) * inv[:, None])
+        cols.append((Pq[pi].float() - qc[:, None]) * inv[:, None])
         cols.append(((qc - c) * inv)[:, None])
     cols.append((c / 128.0 - 1.0)[:, None])
     cols.append((torch.log(s) - 2.0)[:, None])
