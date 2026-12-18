@@ -29,6 +29,12 @@
 #ifndef TRUEPIX_NO_PRIOR
 #include "truepix-prior.h"
 #endif
+// Starting weights for the online networks, learned by coding training photos one after another
+// (benchmarks/train_nets.py). Stored as float bit patterns, so every build reads the same values.
+#if !defined(TRUEPIX_NO_NETPRIOR) && !defined(TRUEPIX_TRAIN) && __has_include("truepix-netprior.h")
+#include "truepix-netprior.h"
+#define TRUEPIX_HAVE_NETPRIOR 1
+#endif
 
 #if !defined(FLT_EVAL_METHOD) || FLT_EVAL_METHOD != 0
 #error "Truepix needs strict float evaluation: on 32-bit x86 build with -msse2 -mfpmath=sse"
@@ -457,6 +463,8 @@ struct Layer {
             gx[i] = s;
         }
     }
+    // Every learned value, in a fixed order: the weights and the running mean squares.
+    template <class F> void each(F f) { f(w.data(), w.size()); f(vin.data(), vin.size()); f(vg.data(), vg.size()); }
     void update(const float* x, const float* g, float lr) {
         const float b = NET_BETA, keep = 1.f - NET_BETA;
         for (int j = 0; j < no; j++) {
@@ -496,6 +504,7 @@ struct Net {
         for (auto& v : x) v = 0.f;
     }
     static float leaky(float v) { return v > 0.f ? v : 0.01f * v; }
+    template <class F> void each(F f) { for (auto& l : layer) l.each(f); }
     void forward() {
         layer[0].forward(x, a1);
         for (int j = 0; j < NH; j++) h1[j] = leaky(a1[j]);
@@ -686,7 +695,32 @@ struct Model {
     }
 
     // One model per plane: `plane` is the position in the coding order.
+    // The networks' learned values (both pixel networks and the decision network), in a fixed order.
+    template <class F> void each_net(F f) { net.each(f); net2.each(f); dec1.each(f); dec2.each(f); }
+    size_t net_values() { size_t n = 0; each_net([&](float*, size_t k) { n += k; }); return n; }
+    int plane_index = 0;
+    void load_nets() {
+#ifdef TRUEPIX_TRAIN
+        if (const char* from = getenv("TRUEPIX_NETINIT")) {
+            std::string path = std::string(from) + "." + std::to_string(c >= 3 ? plane_index : 0);
+            FILE* f = fopen(path.c_str(), "rb");
+            if (!f) { fprintf(stderr, "no network file %s\n", path.c_str()); exit(1); }
+            size_t got = 0;
+            each_net([&](float* v, size_t k) { got += fread(v, sizeof(float), k, f); });
+            fclose(f);
+            if (got != net_values()) { fprintf(stderr, "bad network file %s\n", path.c_str()); exit(1); }
+        }
+#elif defined(TRUEPIX_HAVE_NETPRIOR)
+        if ((c <= 2 && plane_index == 0) || (c >= 3 && plane_index < 3)) {
+            if (net_values() != NETPRIOR_SIZE) { fprintf(stderr, "truepix-netprior.h is stale: run benchmarks/train_nets.py\n"); exit(1); }
+            const uint32_t* t = NETPRIOR[c >= 3 ? plane_index : 0];
+            size_t at = 0;
+            each_net([&](float* v, size_t k) { std::memcpy(v, t + at, k * sizeof(float)); at += k; });
+        }
+#endif
+    }
     void init(Canvas* canvas, const int order[4], int plane) {
+        plane_index = plane;
         cv = canvas;
         w = cv->w; h = cv->h; c = cv->c;
         stride = cv->stride;
@@ -749,6 +783,7 @@ struct Model {
 #endif
         net.init(plane + 1);
         net2.init(plane + 51);
+        load_nets();
         {
             const int R = w + 16;
             replay_x.assign((size_t)R * Net::NI, 0.f);
@@ -2009,6 +2044,14 @@ static std::vector<u8> encode_mode(const Image& im, int mode, std::vector<signed
         Coder coder;
         coder.out = &streams[idx];
         run_plane<true>(*m, coder, &im, order, idx);
+#ifdef TRUEPIX_TRAIN
+        if (const char* dump = getenv("TRUEPIX_NETDUMP")) {  // for benchmarks/train_nets.py: the networks' learned values
+            std::string path = std::string(dump) + "." + std::to_string(idx);
+            FILE* f = fopen(path.c_str(), "wb");
+            m->each_net([&](float* v, size_t k) { fwrite(v, sizeof(float), k, f); });
+            fclose(f);
+        }
+#endif
         if (const char* dump = getenv("TRUEPIX_DUMP")) {  // for benchmarks/make_prior.py: save the dense mixers' weights
             std::string path = std::string(dump) + "." + std::to_string(im.c) + "." + std::to_string(idx);
             FILE* f = fopen(path.c_str(), "wb");
