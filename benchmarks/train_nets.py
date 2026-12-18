@@ -32,12 +32,12 @@ def crops():
     return out
 
 
-def chain(exe, out, n, start, order):
+def chain(exe, out, n, start, order, skip=0):
     out.mkdir(parents=True, exist_ok=True)
     paths = crops()
     paths = [p for p in paths if p.stem.endswith("_0")] + [p for p in paths if p.stem.endswith("_1")] if order == "centre-first" else paths
     state = start
-    for i, p in enumerate(paths[:n]):
+    for i, p in enumerate(paths[skip:skip + n], start=skip):
         nxt = out / f"s{i:03d}"
         env = dict(os.environ, TRUEPIX_NETDUMP=str(nxt))
         if state:
@@ -79,8 +79,9 @@ if __name__ == "__main__":
     ap.add_argument("--n", type=int, default=12)
     ap.add_argument("--start")
     ap.add_argument("--order", default="centre-first")
+    ap.add_argument("--skip", type=int, default=0)
     x = ap.parse_args()
     if x.cmd == "chain":
-        chain(Path(x.a), Path(x.b), x.n, x.start, x.order)
+        chain(Path(x.a), Path(x.b), x.n, x.start, x.order, x.skip)
     else:
         header(x.a)
