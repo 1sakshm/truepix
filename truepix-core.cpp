@@ -615,7 +615,8 @@ struct Model {
     OLS ahead2[2];  // the second plane: two more such fits; the third: this plane minus the previous one
     OLS joint;    // this plane minus the first, from its neighbours and the previous plane's difference
     static const int NDIFF = 24;
-    static const int NMIX = 14;
+    static const int NMIX = 19;
+    int cmpm_ctx = 0, bestw_ctx = 0, bestn_ctx = 0, edge_ctx = 0, region_ctx = 0;
     Mixer mix[NMIX], final_mix;
     APM apm[4];
     float net_st = 0;  // the network mixture's stretched probability for the current decision
@@ -759,6 +760,13 @@ struct Model {
         mix[7].init(NINPUT, 32 * 256, 2.f / NINPUT);
         for (int i = 8; i < 13; i++) mix[i].init(NINPUT, 32 * 256, 2.f / NINPUT);
         mix[13].init(NINPUT, 32 * 512, 2.f / NINPUT);  // selected by net_ctx
+        // After paq8px's image models: comparisons between neighbours, the predictor that was best at W
+        // and at N, the edge direction with the cost nearby, and the other planes' brightness or the position.
+        mix[14].init(NINPUT, 32 * 1024, 2.f / NINPUT);
+        mix[15].init(NINPUT, 32 * NLOCAL * 8, 2.f / NINPUT);
+        mix[16].init(NINPUT, 32 * NLOCAL * 8, 2.f / NINPUT);
+        mix[17].init(NINPUT, 32 * 512, 2.f / NINPUT);
+        mix[18].init(NINPUT, 32 * 256, 2.f / NINPUT);
         final_mix.init(NSECOND, NODES, 0.2f * 6 / NMIX);
         dec1.init(NDX, NDH, plane + 101, false, 0.01f);
         dec2.init(NDH, 1, 0, true, 1.f);
@@ -1024,6 +1032,11 @@ static int code_decision(Model& m, Coder& coder, int bit, int node, const Params
     m.second[11] = m.mix[11].weigh(in, nc * 256 + m.spread_ctx);
     m.second[12] = m.mix[12].weigh(in, nc * 256 + m.prev_ctx);
     m.second[13] = m.mix[13].weigh(in, nc * 512 + m.net_ctx);
+    m.second[14] = m.mix[14].weigh(in, nc * 1024 + m.cmpm_ctx);
+    m.second[15] = m.mix[15].weigh(in, nc * NLOCAL * 8 + m.bestw_ctx);
+    m.second[16] = m.mix[16].weigh(in, nc * NLOCAL * 8 + m.bestn_ctx);
+    m.second[17] = m.mix[17].weigh(in, nc * 512 + m.edge_ctx);
+    m.second[18] = m.mix[18].weigh(in, nc * 256 + m.region_ctx);
 #ifdef __AVX2__
     {
         alignas(16) float squashed[4];
@@ -1667,6 +1680,38 @@ static void run_plane(Model& m, Coder& coder, const Image* src, const int order[
                 m.ctx[10] = hash32(pmix + 11, phase * 256 + energy * 16 + quant_log(std::abs(prev_e)));
                 m.ctx[11] = hash32(pmix + 12, (x & 7) * 8 + (y & 7) + 64 * e8);
                 m.phase_ctx = phase * 4 + idx;
+                {
+                    auto px = [&](int dx, int dy) { return (int)m.at(x + dx, y + dy, pl); };
+                    int NNWW = px(-2, -2), NNEE = px(2, -2), NNN = px(0, -3), NNW = px(-1, -2), NWW = px(-2, -1), WWW = px(-3, 0);
+                    m.cmpm_ctx = (W > N) | (N > NE) << 1 | (W > NW) << 2 | (W > WW) << 3 | (N > NN) << 4 | (NW > NNWW) << 5 |
+                                 (NE > NNEE) << 6 | (std::abs(W - N) > 4) << 7 | (std::abs(N - NE) > 4) << 8 | (std::abs(W - NW) > 4) << 9;
+                    // The predictor that was actually best at W and at N, and how far off it was.
+                    int bw = 0, bn = 0;
+                    float ew = m.lerr_at(x - 1, y, 0), en = m.lerr_at(x, y - 1, 0);
+                    for (int i = 1; i < NLOCAL; i++) {
+                        float a = m.lerr_at(x - 1, y, i), b = m.lerr_at(x, y - 1, i);
+                        if (a < ew) { ew = a; bw = i; }
+                        if (b < en) { en = b; bn = i; }
+                    }
+                    m.bestw_ctx = bw * 8 + std::min(7, quant_log((int)(ew * 2.f)));
+                    m.bestn_ctx = bn * 8 + std::min(7, quant_log((int)(en * 2.f)));
+                    // Edge direction, after paq8px: which of four directions continues its trends best.
+                    int sv = (2 * std::abs(N - (2 * NN - NNN)) + std::abs(W - (2 * NW - NNW)) + std::abs(NE - (2 * NNE - px(1, -3)))) / 4;
+                    int sh = (2 * std::abs(W - (2 * WW - WWW)) + std::abs(N - (2 * NW - NWW))) / 3;
+                    int sd1 = (2 * std::abs(NW - (2 * NNWW - px(-3, -3))) + std::abs(N - (2 * NNW - px(-2, -3))) + std::abs(W - (2 * NWW - px(-3, -2)))) / 4;
+                    int sd2 = (2 * std::abs(NE - (2 * NNEE - px(3, -3))) + std::abs(N - (2 * NNE - px(2, -3))) + std::abs(px(2, -1) - (2 * px(3, -2) - px(4, -3)))) / 4;
+                    int bd = 0, bs = sv;
+                    if (sh < bs) { bs = sh; bd = 1; }
+                    if (sd1 < bs) { bs = sd1; bd = 2; }
+                    if (sd2 < bs) { bs = sd2; bd = 3; }
+                    // What the six nearest samples of this plane cost, after paq8px's lossQ.
+                    float lsum = m.spent_at(x - 1, y, pl) + m.spent_at(x, y - 1, pl) + m.spent_at(x - 2, y, pl) +
+                                 m.spent_at(x, y - 2, pl) + m.spent_at(x - 1, y - 1, pl) + m.spent_at(x + 1, y - 1, pl);
+                    const int lq16 = std::min(63, (int)(std::sqrt(lsum) * 12.f)) >> 2;
+                    m.edge_ctx = (bd * 8 + std::min(7, quant_log(bs))) * 16 + lq16;
+                    if (idx > 0) m.region_ctx = (m.at(x, y, order[0]) >> 5) * 32 + (idx > 1 ? m.at(x, y, order[1]) >> 5 : 0) * 4 + std::min(3, energy / 4);
+                    else m.region_ctx = (x * 16 / w) * 16 + ((x + y) >> 5 & 15);
+                }
                 m.texture_ctx = tex;
                 m.bright_ctx = (P >> 4) * 16 + energy;
                 m.errwn_ctx = quant_log((int)(m.lerr_at(x - 1, y, 7) * 2.f)) * 16 + quant_log((int)(m.lerr_at(x, y - 1, 7) * 2.f));
