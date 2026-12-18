@@ -35,10 +35,12 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 HOME = Path(os.environ.get("TRUEPIX_BENCH", Path.home() / "truepix-bench"))
 IMAGES, TOOLS, CACHE = HOME / "images", HOME / "tools", HOME / "cache"
-CORE = Path(os.environ.get("TRUEPIX_CORE", ROOT / "truepix-core"))
+EXE = ".exe" if os.name == "nt" else ""
+CORE = Path(os.environ.get("TRUEPIX_CORE", ROOT / f"truepix-core{EXE}"))
 CJXL = TOOLS / "jxl" / "tools" / "cjxl"
 DJXL = TOOLS / "jxl" / "tools" / "djxl"
-PAQ = TOOLS / "paq8px" / "b" / "paq8px"
+PAQ = TOOLS / "paq8px" / "b" / f"paq8px{EXE}"
+CMIX = TOOLS / "cmix" / f"cmix{EXE}"
 DIV2K_URL = "https://huggingface.co/datasets/deepinv/DIV2K/resolve/main/DIV2K_valid_HR.zip"
 JXL_URL = "https://github.com/libjxl/libjxl/releases/download/v0.11.1/jxl-linux-x86_64-static-v0.11.1.tar.gz"
 PAQ_GIT = "https://github.com/hxim/paq8px"
@@ -112,16 +114,31 @@ def build(out=CORE):
 def tool_version(name):
     if name.startswith("jxl"):
         return sh(CJXL, "--version").stdout.decode().split()[1]
-    if name == "paq8px":
-        return "v218"  # pinned by the clone; bump by hand if paq8px is updated
+    if name.startswith("paq8px"):
+        return git_rev(TOOLS / "paq8px")  # the exact commit that was built
+    if name == "cmix":
+        return git_rev(TOOLS / "cmix")
     return "png"
+
+
+def git_rev(d):
+    return sh("git", "-C", d, "rev-parse", "--short=10", "HEAD").stdout.decode().strip()
+
+
+def run_cmix(path):
+    with tempfile.TemporaryDirectory() as t:
+        out = Path(t) / "a.cmix"
+        t0 = time.perf_counter()
+        sh(CMIX, "-c", path, out)
+        enc = time.perf_counter() - t0
+        return {"bytes": out.stat().st_size, "enc": enc, "dec": None, "exact": None}
 
 
 def run_truepix(path):
     with tempfile.TemporaryDirectory() as t:
         packed, back = Path(t) / "a.tpix", Path(t) / ("b" + path.suffix)
         t0 = time.perf_counter()
-        sh(CORE, "c", path, packed)
+        sh(CORE, "c", path, packed, *os.environ.get("TRUEPIX_ARGS", "").split())
         enc = time.perf_counter() - t0
         t0 = time.perf_counter()
         sh(CORE, "d", packed, back)
@@ -154,7 +171,9 @@ def run_paq(path, level="-8"):
         return {"bytes": packed.stat().st_size, "enc": enc, "dec": None, "exact": None}  # symmetric; decode ~= encode
 
 
-RIVALS = {"jxl-e9": lambda p: run_jxl(p, 9), "jxl-e10": lambda p: run_jxl(p, 10), "paq8px-8": run_paq}
+RIVALS = {"jxl-e9": lambda p: run_jxl(p, 9), "jxl-e10": lambda p: run_jxl(p, 10), "paq8px-8": run_paq,
+          "paq8px-8L": lambda p: run_paq(p, "-8L"),
+          "paq8px-9L": lambda p: run_paq(p, "-9L"), "cmix": run_cmix}
 
 
 def cached(name, path):
