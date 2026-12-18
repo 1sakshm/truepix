@@ -1,0 +1,11 @@
+48 training images x 2 variants, 268.3 Mpx on the GPU (0.81 GB), device NVIDIA GeForce RTX 3050 Laptop GPU
+config {"R": 3, "C": 3, "PR": 2, "PC": 2, "hidden": [256, 256, 256], "K": 5, "norm": "fixed"} inputs [26, 52, 78] MACs [141568, 148224, 154880] batch 131072
+peak GPU memory 2.32 GB
+step 500 0.7 min lr 2.00e-03 train bits G/R/B 4.1647 3.4863 3.2611
+step 1000 1.4 min lr 1.99e-03 train bits G/R/B 3.7474 2.6030 2.5974
+step 1500 2.2 min lr 1.97e-03 train bits G/R/B 3.6972 2.7677 2.4472
+step 2000 2.9 min lr 1.96e-03 train bits G/R/B 3.5892 2.3744 2.2443
+step 2500 3.6 min lr 1.93e-03 train bits G/R/B 3.5515 2.3617 2.2496
+step 3000 4.4 min lr 1.90e-03 train bits G/R/B 3.5291 2.2768 2.1642
+step 3500 5.1 min lr 1.86e-03 train bits G/R/B 3.5095 2.2230 2.1105
+step 4000 5.8 min lr 1.82e-03 train bits G/R/B 3.4944 2.2082 2.0738
