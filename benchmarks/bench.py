@@ -176,6 +176,18 @@ RIVALS = {"jxl-e9": lambda p: run_jxl(p, 9), "jxl-e10": lambda p: run_jxl(p, 10)
           "paq8px-9L": lambda p: run_paq(p, "-9L"), "cmix": run_cmix}
 
 
+def truepix_cached(path):
+    """Truepix results are cached by codec and file hash, so an interrupted run resumes where it stopped."""
+    key = f"truepix-{sha(CORE)[:16]}-{sha(path)[:16]}"
+    f = CACHE / f"{key}.json"
+    if f.exists():
+        return json.loads(f.read_text())
+    r = run_truepix(path)
+    if r["exact"]:
+        f.write_text(json.dumps(r))
+    return r
+
+
 def cached(name, path):
     key = f"{name}-{tool_version(name)}-{sha(path)[:16]}"
     f = CACHE / f"{key}.json"
@@ -197,7 +209,7 @@ def run(which, rivals, jobs, skip):
 
     def go(task):
         n, p = task
-        rows[p][n] = run_truepix(p) if n == "truepix" else cached(n, p)
+        rows[p][n] = truepix_cached(p) if n == "truepix" else cached(n, p)
 
     # Truepix tiles large images over threads itself; keep its own jobs low on full images.
     with ThreadPoolExecutor(jobs) as pool:
