@@ -77,13 +77,13 @@ def crops():
 def dump(flags, t, paths):
     """Codes the crops with a build made with `flags`, saving each plane's learned state."""
     exe = Path(t) / "train"
-    subprocess.run(["g++", "-std=c++17", "-O3", "-march=native", "-ffp-contract=off", "-pthread", *flags,
+    subprocess.run(["g++", "-std=c++17", "-O3", "-march=native", "-ffp-contract=off", "-pthread", "-static", "-DTRUEPIX_NO_NETPRIOR", *flags,
                     str(ROOT / "truepix-core.cpp"), "-o", str(exe)], check=True)
     procs = []
     for p in paths:
         env = dict(os.environ, TRUEPIX_DUMP=str(Path(t) / p.stem))
         procs.append(subprocess.Popen([str(exe), "c", str(p), str(Path(t) / (p.stem + ".tpix"))], env=env, stdout=subprocess.DEVNULL))
-        if len(procs) >= os.cpu_count():
+        if len(procs) >= int(os.environ.get("PRIOR_JOBS", os.cpu_count())):
             procs.pop(0).wait()
     for proc in procs:
         proc.wait()
