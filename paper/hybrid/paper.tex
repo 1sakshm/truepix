@@ -71,7 +71,7 @@ The smallest lossless photo files still come from context-mixing compressors suc
 
 \section{Introduction}
 
-There are two routes to small lossless photo files. Context-mixing (CM) compressors such as paq8px~\cite{paq8px} and cmix~\cite{cmix} begin each file knowing almost nothing. They learn hundreds of models while they code and combine them with logistic mixing~\cite{mahoney2005}. On the Lossless Photo Compression Benchmark (LPCB), paq8px~v216 is \lpcbNewVsCmix\% smaller than cmix~v16~\cite{lpcb}. Learned codecs~\cite{l3c,ivpf,iflow,dlpr,llmbpg} train large networks offline and then use them unchanged. They have reached low rates on DIV2K, but need far more computation or GPUs, and making their decoding bit-exact across platforms takes extra care.
+There are two routes to small lossless photo files. Context-mixing (CM) compressors such as paq8px~\cite{paq8px} and cmix~\cite{cmix} begin each file knowing almost nothing. They learn hundreds of models while they code and combine them with logistic mixing~\cite{mahoney2005}. On the Lossless Photo Compression Benchmark (LPCB), paq8px~v216 at \texttt{-9L} leads the official table, \lpcbNewVsCmix\% smaller than cmix~v16~\cite{lpcbsite}. Learned codecs~\cite{l3c,ivpf,iflow,dlpr,llmbpg} train large networks offline and then use them unchanged. They have reached low rates on DIV2K, but need far more computation or GPUs, and making their decoding bit-exact across platforms takes extra care.
 
 Truepix began as a predictive CM codec~\cite{truepixnov}. In November it was \novJxlLo--\novJxlHi\% smaller than JPEG~XL~\cite{jpegxl} at effort~10 on three held-out DIV2K sets, while paq8px was \novPaqGrey\% (grey) and \novPaqColour\% (colour) smaller on its tuning crops. This paper describes how that gap was closed over \nCommits\ commits between 16 and 19 December 2026. Most of the gain came from three kinds of learning added to an online CM core: small networks trained while coding, starting values learned from photos, and a network trained offline on a GPU.
 
@@ -87,7 +87,29 @@ Truepix began as a predictive CM codec~\cite{truepixnov}. In November it was \no
 
 \section{Related work}
 
-\paragraph{Context mixing.} PAQ~\cite{mahoney2005} predicts one bit at a time by mixing the stretched probabilities of many context models with online-trained logistic mixers, then refines the result with adaptive probability maps (APMs, also called SSE). paq8px~\cite{paq8px} adds specialised image models with many predictors, residual maps and contexts. cmix~\cite{cmix} mixes an even larger set of models, including paq8 models and LSTMs, at far greater cost. On LPCB the July~2026 totals were cmix~v16 \lpcbCmix, paq8px~v206 \lpcbPaqOld\ and paq8px~v216 \lpcbPaqNew\ bytes~\cite{lpcb}. GraLIC~\cite{gralic} is a fast specialised photo codec from the same benchmark.
+\paragraph{Context mixing.} PAQ~\cite{mahoney2005} predicts one bit at a time by mixing the stretched probabilities of many context models with online-trained logistic mixers, then refines the result with adaptive probability maps (APMs, also called SSE). paq8px~\cite{paq8px} adds specialised image models with many predictors, residual maps and contexts. cmix~\cite{cmix} mixes an even larger set of models, including paq8 models and LSTMs, at far greater cost. The Lossless Photo Compression Benchmark (LPCB)~\cite{lpcbsite} totals \lpcbImages\ 24-bit RGB photos (\lpcbRaw\ bytes uncompressed). Table~\ref{tab:lpcb} lists its leading entries as of \lpcbUpdated. paq8px~v216 at \texttt{-9L} is first. The specialised photo codecs GraLIC and BMF are \lpcbGralicVsPaq\% and \lpcbBmfVsPaq\% larger than paq8px, and FLIF and lossless WebP are far behind. A July~2026 forum post also listed paq8px~v206 at \lpcbPaqOld\ bytes, just below cmix~v16~\cite{lpcb}.
+
+\begin{table}[t]
+\centering\footnotesize
+\caption{Leading LPCB entries~\cite{lpcbsite} (\lpcbImages\ photos, updated \lpcbUpdated). Size relative to cmix, as on the page. FLIF and WebP percentages and all bits per subpixel are our arithmetic. Truepix has not been run on LPCB.}
+\label{tab:lpcb}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Codec & Bytes & vs cmix (\%) & bpsp\\
+\midrule
+paq8px v216 \texttt{-9L} & \lpcbPaqNew & \lpcbPctPaq & \lpcbBpspPaq\\
+cmix v16 (by its author) & \lpcbCmix & \lpcbPctCmix & \lpcbBpspCmix\\
+GraLIC 1.11 & \lpcbGralic & \lpcbPctGralic & \lpcbBpspGralic\\
+BMF \texttt{-s -q9} & \lpcbBmf & \lpcbPctBmf & \lpcbBpspBmf\\
+FLIF \texttt{-e100} & \lpcbFlif & \lpcbPctFlif & \lpcbBpspFlif\\
+cwebp lossless \texttt{-m6} & \lpcbWebp & \lpcbPctWebp & \lpcbBpspWebp\\
+Truepix (current build) & \lpcbTP & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Note that the LPCB entry for paq8px uses v216 at \texttt{-9L}, whereas all our development comparisons use v218 at \texttt{-8}. Our \texttt{-8L} and \texttt{-9L} runs on the development crops are pending (Table~\ref{tab:main}), so a dev result against \texttt{-8} does not place Truepix against the LPCB leader.
 
 \paragraph{Predictive coding.} CALIC~\cite{calic} and JPEG-LS~\cite{jpegls} use context-modelled prediction errors. Adaptive least squares~\cite{edp} underlies TMW~\cite{tmw}, MRP~\cite{mrp} and Vanilc~\cite{vanilc}. FLIF~\cite{flif} and JPEG~XL~\cite{jpegxl} are practical standards.
 
@@ -331,12 +353,12 @@ Locked (12) & \lockTP & \lockPaq & \lockGap & \lockWins\\
 LPCB & \lpcbTP & {\scriptsize\lpcbPaqNew}$^\dagger$ & \lpcbGap & --\\
 \bottomrule
 \end{tabular}
-\\[2pt]{\scriptsize $^\dagger$paq8px v216 as reported in~\cite{lpcb}, not v218.}
+\\[2pt]{\scriptsize $^\dagger$paq8px v216 \texttt{-9L} from the official table~\cite{lpcbsite}, not v218 \texttt{-8}.}
 \end{table}
 
 \subsection{Context: cmix and learned codecs}
 
-We have not run cmix (\pending{}). Our only evidence is indirect: on LPCB, paq8px~v216 was \lpcbNewVsCmix\% smaller than cmix~v16 and v206 was \lpcbOldVsCmix\% smaller~\cite{lpcb}. If that ordering holds on our crops, matching paq8px~v218 would also put Truepix at or below cmix~v16. That inference fails if a newer cmix is stronger, if v218 differs from v216 on photos, or if the crops behave differently from LPCB.
+We have not run cmix (\pending{}). Our only evidence is indirect: on LPCB, paq8px~v216 at \texttt{-9L} was \lpcbNewVsCmix\% smaller than cmix~v16~\cite{lpcbsite}, and v206 was \lpcbOldVsCmix\% smaller~\cite{lpcb}. If that ordering holds on our crops, matching paq8px would also put Truepix at or below cmix~v16. That inference fails if a newer cmix is stronger, if v218 at \texttt{-8} is weaker than v216 at \texttt{-9L}, or if the crops behave differently from LPCB.
 
 Learned codecs on DIV2K have been reported at the following rates in bits per sample: JPEG~XL \litJxl, iVPF \litIvpf, iFlow \litIflow, DLPR \litDlpr\ and an LLM with a BPG prompt \litLlm~\cite[Table~1]{llmbpg}. These numbers are \emph{not comparable} with ours. Our crops are a central $800\times600$ region of 16 images, not the full set, and the encoder settings differ. On our crops, combined3 costs \cThreeColourBpsp\ bpsp and JPEG~XL at effort~10 about \jxlDevColourBpspApprox. Relative to JPEG~XL, the LLM method's reported \litLlmVsJxl\% saving exceeds our roughly \cThreeVsJxlColour\%, at a much higher computational cost. A direct comparison on one protocol is future work.
 
@@ -382,7 +404,7 @@ lossQ as a counter context & \lqCtxGrey & \lqCtxColour\\
 
 \paragraph{Subsets and priors.} The two largest recent gains were measured on 4+4 and 6+6 crops, one of them without priors, and only by encoding. The full dev run, with decoding, will replace the projection in Table~\ref{tab:main}.
 
-\paragraph{Rival settings.} paq8px was run at \texttt{-8}. Its \texttt{-8L} and \texttt{-9L} settings may be stronger, and cmix was not measured. LPCB uses other photos, many larger than our crops.
+\paragraph{Rival settings.} paq8px was run at \texttt{-8}. Its \texttt{-8L} and \texttt{-9L} settings may be stronger, and \texttt{-9L} is the setting behind the LPCB lead. cmix was not measured. LPCB uses other photos, many larger than our crops.
 
 \paragraph{Training data.} The offline network was trained on DIV2K training photos and scored on DIV2K validation crops: the same source, camera mix and processing. On other photo collections, including LPCB, its gain may be smaller.
 
