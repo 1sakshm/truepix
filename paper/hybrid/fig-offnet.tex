@@ -1,0 +1,19 @@
+% The offline network (Figure 3).
+\begin{tikzpicture}[font=\scriptsize, node distance=1.6mm and 1.8mm,
+  layer/.style={draw=ink!70, rounded corners=2pt, fill=#1, minimum width=4.4mm, minimum height=21mm, inner sep=0.5pt, align=center},
+  layer/.default=softblue]
+\node[box=softgold, text width=13mm, minimum height=21mm, inner sep=1.5pt] (feat) {Window\\$(v-c)/s$\\[2pt]earlier\\planes\\$(q'-q)/s$\\[2pt]$c$, $\log s$};
+\node[layer=softblue, right=3mm of feat] (l1) {\rotatebox{90}{256, leaky ReLU}};
+\node[layer=softblue, right=of l1] (l2) {\rotatebox{90}{256, leaky ReLU}};
+\node[layer=softblue, right=of l2] (l3) {\rotatebox{90}{256, leaky ReLU}};
+\node[layer=softred, right=of l3, minimum width=4mm] (out) {\rotatebox{90}{15 outputs}};
+\node[box=softgreen, right=3.5mm of out, text width=22mm, inner sep=1.5pt, minimum height=5.5mm] (mu) {$\mu_k = c + s\,o_{5+k}$};
+\node[box=softgreen, above=1.4mm of mu, text width=22mm, inner sep=1.5pt, minimum height=5.5mm] (pi) {$\pi_k=\mathrm{softmax}(o_k)$};
+\node[box=softgreen, below=1.4mm of mu, text width=22mm, inner sep=1.5pt, minimum height=5.5mm] (sc) {$\log\sigma_k = \log s + o_{10+k}$};
+\node[box=softgold, right=3.5mm of mu, text width=12mm, inner sep=1.5pt, minimum height=21mm] (mixout) {Bin masses\\per decision\\$\downarrow$\\5\,+\,1\\mixer\\inputs};
+
+\node[below=0.8mm of l2, font=\tiny, text=ink!80] {42 / 79 / 116 inputs (G / R / B), 146k--165k multiply-adds per sample};
+\draw[flow] (feat) -- (l1); \draw[flow] (l1) -- (l2); \draw[flow] (l2) -- (l3); \draw[flow] (l3) -- (out);
+\foreach \n in {pi,mu,sc}{\draw[flow] (out.east) -- (\n.west);}
+\foreach \n in {pi,mu,sc}{\draw[flow] (\n.east) -- (\n.east -| mixout.west);}
+\end{tikzpicture}

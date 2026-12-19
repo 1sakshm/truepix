@@ -1,0 +1,33 @@
+% Gap to paq8px -8 on the full dev set (Figure 4). Data in numbers.tex (\tltable).
+\begin{tikzpicture}
+\begin{axis}[
+  width=\columnwidth, height=58mm,
+  xmin=-0.4, xmax=6.4, ymin=-1.9, ymax=7.7,
+  xtick={0,...,6},
+  xticklabels={Baseline,Mixer prior,Online nets,Combined,Combined2,Combined3,Current},
+  xticklabel style={rotate=30, anchor=north east, font=\scriptsize, inner sep=1pt},
+  ylabel={Larger than paq8px \texttt{-8} (\%)},
+  ytick={-1,0,1,2,3,4,5,6,7},
+  ymajorgrids, grid style={ink!12},
+  legend style={at={(0.98,0.97)}, anchor=north east, legend columns=1, fill=white, fill opacity=0.9, text opacity=1},
+]
+\addplot[ink!50, line width=0.6pt, forget plot] coordinates {(-0.4,0) (6.4,0)};
+\node[font=\scriptsize, ink!70, anchor=north west] at (axis cs:-0.35,0) {paq8px v218 \texttt{-8}};
+\addplot[ours, line width=1pt, mark=*, mark size=1.6pt] table[x=i, y=grey] {\tltable};
+\addlegendentry{Grey (16 crops)}
+\addplot[rival, line width=1pt, mark=square*, mark size=1.5pt] table[x=i, y=colour] {\tltable};
+\addlegendentry{Colour (16 crops)}
+% projection from subset gains: hollow, dashed, not a measurement
+\addplot[ours, dashed, line width=0.8pt, mark=o, mark size=2pt, forget plot] coordinates {(5,\cThreeGreyGapNum) (6,\projGreyGapNum)};
+\addplot[rival, dashed, line width=0.8pt, mark=square, mark size=2pt, forget plot] coordinates {(5,\cThreeColourGapNum) (6,\projColourGapNum)};
+\node[font=\scriptsize, text=ink!80, anchor=east] at (axis cs:5.75,-1.15) {projected, not measured};
+\ifdevfull
+\addplot[ours, only marks, mark=*, mark size=2.2pt, forget plot] coordinates {(6,\devFullGreyGapNum)};
+\addplot[rival, only marks, mark=square*, mark size=2.1pt, forget plot] coordinates {(6,\devFullColourGapNum)};
+\fi
+% value labels
+\node[font=\scriptsize, anchor=south west] at (axis cs:0.06,\baseGreyGap) {\textcolor{ours}{+\baseGreyGap}};
+\node[font=\scriptsize, anchor=south west] at (axis cs:0.06,\baseColourGap) {\textcolor{rival}{+\baseColourGap}};
+\node[font=\scriptsize, anchor=south] at (axis cs:5,0.6) {\textcolor{ours}{+\cThreeGreyGap}\,/\,\textcolor{rival}{+\cThreeColourGap}};
+\end{axis}
+\end{tikzpicture}
