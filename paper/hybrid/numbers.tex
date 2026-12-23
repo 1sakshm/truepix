@@ -23,26 +23,26 @@
 % ---------------------------------------------------------------- the marker
 \newif\ifpendingverbose \pendingverbosefalse  % true: show what each placeholder stands for
 \newcommand{\pending}[1]{{\setlength{\fboxsep}{1pt}\ifpendingverbose\colorbox{softgold}{\textbf{[pending:~#1]}}\else\colorbox{softgold}{\textbf{[pending]}}\fi}}
-\newif\ifdevfull \devfullfalse                  % true once the full 32-crop dev run of the current build is in
+\newif\ifdevfull \devfulltrue                  % true once the full 32-crop dev run of the current build is in
 
 % ---------------------------------------------------------------- status line used in the abstract
-\newcommand{\resultstatus}{Preliminary: the full development run, the validation and locked sets, LPCB and a cmix measurement of the current build are pending}
+\newcommand{\resultstatus}{Development-set results only: per-crop colour wins, the pretrained online networks in the new layout, paq8px \texttt{-8L}/\texttt{-9L}, the validation and locked sets, LPCB and cmix are pending}
 
 % ============================================================================
 % PENDING -- results not yet measured. Replace each \pending{...}.
 % ============================================================================
 % Full 32-crop dev run of the current build (5c35dfb or later), with decoding.
-\newcommand{\devFullGrey}{\pending{dev grey bytes}}
-\newcommand{\devFullColour}{\pending{dev colour bytes}}
-\newcommand{\devFullGreyGap}{\pending{dev grey gap}}       % (TP/paq - 1) x 100, signed, e.g. $-0.80$
-\newcommand{\devFullColourGap}{\pending{dev colour gap}}
-\newcommand{\devFullGreyWins}{\pending{grey wins}}        % crops (of 16) where Truepix < paq8px -8
+\newcommand{\devFullGrey}{3{,}696{,}533}
+\newcommand{\devFullColour}{7{,}550{,}778}
+\newcommand{\devFullGreyGap}{$-$0.70}       % (TP/paq - 1) x 100, signed, e.g. $-0.80$
+\newcommand{\devFullColourGap}{$-$1.05}
+\newcommand{\devFullGreyWins}{16}        % crops (of 16) where Truepix < paq8px -8
 \newcommand{\devFullColourWins}{\pending{colour wins}}
-\newcommand{\devFullExact}{\pending{decode check}}         % e.g. 32/32
-\newcommand{\devFullGreyBpp}{\pending{bpp}}
-\newcommand{\devFullColourBpsp}{\pending{bpsp}}
-\newcommand{\devFullGreyGapNum}{0}                        % numeric copy for the plot (only used if \devfulltrue)
-\newcommand{\devFullColourGapNum}{0}
+\newcommand{\devFullExact}{32/32}         % e.g. 32/32
+\newcommand{\devFullGreyBpp}{3.851}
+\newcommand{\devFullColourBpsp}{2.622}
+\newcommand{\devFullGreyGapNum}{-0.697}                        % numeric copy for the plot (only used if \devfulltrue)
+\newcommand{\devFullColourGapNum}{-1.054}
 % Rivals on the full dev set not yet run.
 \newcommand{\paqEightLGrey}{\pending{paq8px -8L grey}}
 \newcommand{\paqEightLColour}{\pending{paq8px -8L colour}}
@@ -68,9 +68,9 @@
 \newcommand{\lpcbTP}{\pending{LPCB Truepix bytes}}
 \newcommand{\lpcbGap}{\pending{LPCB gap to paq8px v216}}
 % Speed, memory and portability of the current build.
-\newcommand{\curEncGrey}{\pending{s/MP}}
-\newcommand{\curEncColour}{\pending{s/MP}}
-\newcommand{\curDecColour}{\pending{s/MP}}
+\newcommand{\curEncGrey}{193.6}
+\newcommand{\curEncColour}{268.3}
+\newcommand{\curDecColour}{302.0}
 \newcommand{\curMem}{\pending{peak MB}}
 \newcommand{\curXbuild}{\pending{cross-build check}}
 
@@ -359,3 +359,28 @@ i macs   minutes G      RGB    name
 \newcommand{\netOnlyPLoss}{0.19}     % a751b5b
 \newcommand{\apmPriorGain}{0.003}    % 9b9a135 (grey; colour 0.002)
 \newcommand{\apmPriorValues}{127k}
+
+% ============================================================================
+% FULL DEV RUN OF THE CURRENT BUILD (coordinator, 24 Dec 2026)
+% Codec of 5c35dfb (bench commit 6bd4d32): offline win4 network + regenerated mixer prior,
+% built with TRUEPIX_NO_NETPRIOR (pretrained online networks NOT used). bench.py with decoding,
+% all 32 files exact. Run on the Ryzen 7 5800HS laptop under load.
+% paq8px -8 grey re-measured on this machine (3,722,467, same as Linux); colour total from the
+% Linux run (Windows colour paq8px runs were invalid; two re-run crops agree).
+% ============================================================================
+\newcommand{\devFullCodec}{5c35dfb}
+\newcommand{\devFullBench}{6bd4d32}
+\newcommand{\devFullGreySave}{0.697}       % Truepix smaller than paq8px -8 by (= -gap)
+\newcommand{\devFullColourSave}{1.054}
+\newcommand{\devFullGreyGapPrecise}{$-$0.697}
+\newcommand{\devFullColourGapPrecise}{$-$1.054}
+\newcommand{\devFullGreyBest}{1.79}       % per-crop grey: Truepix smaller by 0.01% to 1.79%
+\newcommand{\devFullGreyLeast}{0.01}
+\newcommand{\devFullColourBpp}{7.865}     % bits per pixel
+\newcommand{\devFullVsCThreeGrey}{0.992}  % smaller than combined3 by
+\newcommand{\devFullVsCThreeColour}{1.282}
+\newcommand{\curDecGrey}{195.7}           % s/MP, loaded laptop
+\newcommand{\paqEncGreyHere}{240}         % paq8px -8 grey encode on the same laptop, about
+% two colour crops re-run with paq8px -8 on the laptop
+\newcommand{\spotPaqA}{471{,}721}\newcommand{\spotTPA}{464{,}375}   % 0825.ppm
+\newcommand{\spotPaqB}{588{,}173}\newcommand{\spotTPB}{579{,}231}   % 0826.ppm

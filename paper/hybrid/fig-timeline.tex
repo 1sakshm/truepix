@@ -17,13 +17,16 @@
 \addlegendentry{Grey (16 crops)}
 \addplot[rival, line width=1pt, mark=square*, mark size=1.5pt] table[x=i, y=colour] {\tltable};
 \addlegendentry{Colour (16 crops)}
+\ifdevfull
+% measured current build
+\addplot[ours, line width=1pt, mark=*, mark size=1.6pt, forget plot] coordinates {(5,\cThreeGreyGapNum) (6,\devFullGreyGapNum)};
+\addplot[rival, line width=1pt, mark=square*, mark size=1.5pt, forget plot] coordinates {(5,\cThreeColourGapNum) (6,\devFullColourGapNum)};
+\node[font=\scriptsize, anchor=north] at (axis cs:5.55,-1.2) {\textcolor{ours}{\devFullGreyGap}\,/\,\textcolor{rival}{\devFullColourGap}};
+\else
 % projection from subset gains: hollow, dashed, not a measurement
 \addplot[ours, dashed, line width=0.8pt, mark=o, mark size=2pt, forget plot] coordinates {(5,\cThreeGreyGapNum) (6,\projGreyGapNum)};
 \addplot[rival, dashed, line width=0.8pt, mark=square, mark size=2pt, forget plot] coordinates {(5,\cThreeColourGapNum) (6,\projColourGapNum)};
 \node[font=\scriptsize, text=ink!80, anchor=east] at (axis cs:5.75,-1.15) {projected, not measured};
-\ifdevfull
-\addplot[ours, only marks, mark=*, mark size=2.2pt, forget plot] coordinates {(6,\devFullGreyGapNum)};
-\addplot[rival, only marks, mark=square*, mark size=2.1pt, forget plot] coordinates {(6,\devFullColourGapNum)};
 \fi
 % value labels
 \node[font=\scriptsize, anchor=south west] at (axis cs:0.06,\baseGreyGap) {\textcolor{ours}{+\baseGreyGap}};
