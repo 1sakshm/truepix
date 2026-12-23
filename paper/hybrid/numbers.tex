@@ -26,7 +26,7 @@
 \newif\ifdevfull \devfulltrue                  % true once the full 32-crop dev run of the current build is in
 
 % ---------------------------------------------------------------- status line used in the abstract
-\newcommand{\resultstatus}{Development-set results only: per-crop colour wins, the pretrained online networks in the new layout, paq8px \texttt{-8L}/\texttt{-9L}, the validation and locked sets, LPCB and cmix are pending}
+\newcommand{\resultstatus}{Development-set results only: the pretrained online networks in the new layout, paq8px \texttt{-8L}/\texttt{-9L}, the validation and locked sets, LPCB and cmix are pending}
 
 % ============================================================================
 % PENDING -- results not yet measured. Replace each \pending{...}.
@@ -37,7 +37,7 @@
 \newcommand{\devFullGreyGap}{$-$0.70}       % (TP/paq - 1) x 100, signed, e.g. $-0.80$
 \newcommand{\devFullColourGap}{$-$1.05}
 \newcommand{\devFullGreyWins}{16}        % crops (of 16) where Truepix < paq8px -8
-\newcommand{\devFullColourWins}{\pending{colour wins}}
+\newcommand{\devFullColourWins}{15}
 \newcommand{\devFullExact}{32/32}         % e.g. 32/32
 \newcommand{\devFullGreyBpp}{3.851}
 \newcommand{\devFullColourBpsp}{2.622}
@@ -365,8 +365,8 @@ i macs   minutes G      RGB    name
 % Codec of 5c35dfb (bench commit 6bd4d32): offline win4 network + regenerated mixer prior,
 % built with TRUEPIX_NO_NETPRIOR (pretrained online networks NOT used). bench.py with decoding,
 % all 32 files exact. Run on the Ryzen 7 5800HS laptop under load.
-% paq8px -8 grey re-measured on this machine (3,722,467, same as Linux); colour total from the
-% Linux run (Windows colour paq8px runs were invalid; two re-run crops agree).
+% paq8px -8 re-measured on this machine for all 32 crops: grey 3,722,467 and colour 7,631,221,
+% both identical to the Linux totals.
 % ============================================================================
 \newcommand{\devFullCodec}{5c35dfb}
 \newcommand{\devFullBench}{6bd4d32}
@@ -381,6 +381,7 @@ i macs   minutes G      RGB    name
 \newcommand{\devFullVsCThreeColour}{1.282}
 \newcommand{\curDecGrey}{195.7}           % s/MP, loaded laptop
 \newcommand{\paqEncGreyHere}{240}         % paq8px -8 grey encode on the same laptop, about
-% two colour crops re-run with paq8px -8 on the laptop
-\newcommand{\spotPaqA}{471{,}721}\newcommand{\spotTPA}{464{,}375}   % 0825.ppm
-\newcommand{\spotPaqB}{588{,}173}\newcommand{\spotTPB}{579{,}231}   % 0826.ppm
+% colour per crop (paq8px -8 on the laptop): one loss, 0833.ppm; others -0.09% (0827) to -2.58% (0828)
+\newcommand{\lossTP}{251{,}198}\newcommand{\lossPaq}{250{,}880}\newcommand{\lossPct}{0.13}
+\newcommand{\devFullColourLeast}{0.09}\newcommand{\devFullColourBest}{2.58}
+\newcommand{\paqEncColourHere}{898.9}     % paq8px -8 colour encode, s/MP, loaded laptop
