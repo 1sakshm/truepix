@@ -21,7 +21,7 @@
 % measured current build
 \addplot[ours, line width=1pt, mark=*, mark size=1.6pt, forget plot] coordinates {(5,\cThreeGreyGapNum) (6,\devFullGreyGapNum)};
 \addplot[rival, line width=1pt, mark=square*, mark size=1.5pt, forget plot] coordinates {(5,\cThreeColourGapNum) (6,\devFullColourGapNum)};
-\node[font=\scriptsize, anchor=north] at (axis cs:5.55,-1.2) {\textcolor{ours}{\devFullGreyGap}\,/\,\textcolor{rival}{\devFullColourGap}};
+\node[font=\scriptsize, anchor=north east] at (axis cs:5.8,-1.25) {\textcolor{ours}{\devFullGreyGap}\,/\,\textcolor{rival}{\devFullColourGap}};
 \else
 % projection from subset gains: hollow, dashed, not a measurement
 \addplot[ours, dashed, line width=0.8pt, mark=o, mark size=2pt, forget plot] coordinates {(5,\cThreeGreyGapNum) (6,\projGreyGapNum)};
