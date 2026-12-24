@@ -66,7 +66,9 @@ uv run truepix compress photo.jpg            # keeps the JPEG's own data
 uv run truepix decompress photo.tpix         # rebuilds photo.jpg byte for byte
 ```
 
-JPEGs have their own path. On 24 unseen photos at quality 85, Truepix saved 21.84% and JPEG XL's own
+The build picks up `truepix-prior.h` and `truepix-offnet.h` from the source folder by itself.
+
+JPEGs have their own path. Measured with the fast build: on 24 unseen photos at quality 85, Truepix saved 21.84% and JPEG XL's own
 JPEG recompression saved 16.40%, and every file came back byte for byte. Truepix won all 96 tests,
 across quality 75, 85, 95 and progressive files. Arithmetic-coded or truncated JPEGs can't be
 rebuilt, so those store pixels instead and the tool tells you.
@@ -91,13 +93,17 @@ The page runs one worker per tile, so a 16-megapixel image takes about 7 minutes
 
 ## Limits
 
-- **Speed:** a 3-megapixel photo takes about 12 seconds to encode and 7 to decode on an 8-core
-  laptop, about 100 times slower to decode than JPEG XL. It suits archives, not web pages. The
-  paper's timings came from an earlier build (17 and 11 seconds) that wrote the same files.
+- **Speed:** Truepix Max is slow. On an 800×600 colour crop it takes about 2 minutes to encode
+  and 2.5 to decode on an 8-core laptop (268 and 302 seconds per megapixel); grey crops take about
+  1.5 minutes each way. paq8px -8 took 899 seconds per megapixel on the same colour crops. Large
+  images are split into tiles across cores, which this build hasn't been timed on yet. The fast
+  build (commit `60d6513`) encodes a 3-megapixel photo in about 12 seconds.
 - **Pixels only, unless the input is a JPEG:** PNG colour profiles and other metadata are not stored. A JPEG keeps everything, because the whole file comes back.
 - **Formats:** 8-bit grey or RGB, with or without alpha. Other images are refused, not converted.
 - **File format:** not stable yet, so keep your originals until it is. This build writes TPX2, which codes the colour planes side by side on separate threads; it can't read TPX1 files from earlier builds or from the website, which still writes TPX1.
-- **paq8px** compresses further, and is far slower.
+- **Unseen photos:** Truepix Max has only been measured on the crops it was tuned on. Full-size
+  validation photos and a locked set of 12 that has never been opened come next.
+- **cmix** has not been measured; it needs about 24 GB of memory.
 - **Testing:** files were byte-identical across GCC, Clang, 32-bit x86 and WebAssembly on x86-64
   Windows. ARM64 compiles but has never been run.
 - **Not independently replicated.** The raw results and scripts are in `paper/`. They use the
