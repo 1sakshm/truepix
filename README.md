@@ -103,10 +103,29 @@ python nn/export.py nn/runs/win4/model.pt nn/runs/win4/export
 uv run python benchmarks/offnet_header.py nn/runs/win4/export   # -> truepix-offnet.h
 ```
 
+## Reproduce the benchmarks
+
+Everything lives under `$TRUEPIX_BENCH` (default `~/truepix-bench`); results are cached per file,
+so interrupted runs resume.
+
+```
+uv run python benchmarks/bench.py setup                     # DIV2K, paq8px, JPEG XL; makes the crops
+uv run python benchmarks/bench.py run dev                   # Truepix on the 32 dev crops, with decode check
+uv run python benchmarks/bench.py run dev --only paq8px-8 --jobs 1 --verify-paq
+uv run python benchmarks/codecs.py setup                    # the other rivals (Windows builds)
+uv run python benchmarks/codecs.py run                      # encode, time, decode and compare each
+uv run python benchmarks/codecs.py export --out benchmarks/results/codecs-dev.json
+uv run python benchmarks/codecs.py table                    # Markdown tables
+uv run python benchmarks/codec_figure.py                    # the comparison image
+```
+
+Run memory-hungry codecs one at a time: paq8px -8 needs 2.4 GB.
+
 ## Browser build
 
-The website runs the real codec on the visitor's device. To rebuild `site/truepix.wasm`, use
-Clang through Zig. The files it writes match the native build's.
+The website runs the real codec on the visitor's device. It runs the fast build, because Truepix
+Max would take minutes per photo in a browser. To rebuild `site/truepix.wasm`, check out commit
+`60d6513` and use Clang through Zig. The files it writes match that commit's native build.
 
 ```
 python -m ziglang c++ -std=c++17 -O3 -msimd128 -ffp-contract=off -fno-exceptions -DTRUEPIX_SERIAL \
