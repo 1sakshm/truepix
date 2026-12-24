@@ -1,0 +1,387 @@
+% ============================================================================
+% numbers.tex -- every number quoted in paper.tex lives here.
+%
+% To update the paper with a new result, edit ONLY this file:
+%   1. find the macro (the pending ones are listed in the PENDING block below),
+%   2. replace  \pending{...}  by the measured value, e.g. 3{,}689{,}000,
+%   3. if the result is a full dev run, also set \devfulltrue and fill the
+%      numeric (no {,}) macros \devFullGreyGapNum / \devFullColourGapNum,
+%      which put the measured point on the timeline plot (Figure 4),
+%   4. rebuild: latexmk -pdf paper.tex   (in paper/hybrid).
+% Run  grep -n "\\pending" numbers.tex  to see what is still missing.
+%
+% Sources (see paper.tex, Appendix A for the full list):
+%   commit messages on branch tp-off (git log origin/main..HEAD),
+%   D:/Downloads/truepix-bench/quick.jsonl and results.jsonl,
+%   D:/Downloads/tp-nn/nn/runs/*/result.json,
+%   commits 50144fb (tp-resmap) and 2ff0978 (tp-ctx),
+%   LPCB thread on encode.su and arXiv:2502.16163, Table 1.
+% Gaps to paq8px are always  (Truepix bytes / paq8px bytes - 1) x 100,
+% positive when Truepix is larger.
+% ============================================================================
+
+% ---------------------------------------------------------------- the marker
+\newif\ifpendingverbose \pendingverbosefalse  % true: show what each placeholder stands for
+\newcommand{\pending}[1]{{\setlength{\fboxsep}{1pt}\ifpendingverbose\colorbox{softgold}{\textbf{[pending:~#1]}}\else\colorbox{softgold}{\textbf{[pending]}}\fi}}
+\newif\ifdevfull \devfulltrue                  % true once the full 32-crop dev run of the current build is in
+
+% ---------------------------------------------------------------- status line used in the abstract
+\newcommand{\resultstatus}{Development-set results only: the pretrained online networks in the new layout, paq8px \texttt{-8L}/\texttt{-9L}, the validation and locked sets, LPCB and cmix are pending}
+
+% ============================================================================
+% PENDING -- results not yet measured. Replace each \pending{...}.
+% ============================================================================
+% Full 32-crop dev run of the current build (5c35dfb or later), with decoding.
+\newcommand{\devFullGrey}{3{,}696{,}533}
+\newcommand{\devFullColour}{7{,}550{,}778}
+\newcommand{\devFullGreyGap}{$-$0.70}       % (TP/paq - 1) x 100, signed, e.g. $-0.80$
+\newcommand{\devFullColourGap}{$-$1.05}
+\newcommand{\devFullGreyWins}{16}        % crops (of 16) where Truepix < paq8px -8
+\newcommand{\devFullColourWins}{15}
+\newcommand{\devFullExact}{32/32}         % e.g. 32/32
+\newcommand{\devFullGreyBpp}{3.851}
+\newcommand{\devFullColourBpsp}{2.622}
+\newcommand{\devFullGreyGapNum}{-0.697}                        % numeric copy for the plot (only used if \devfulltrue)
+\newcommand{\devFullColourGapNum}{-1.054}
+% Rivals on the full dev set not yet run.
+\newcommand{\paqEightLGrey}{\pending{paq8px -8L grey}}
+\newcommand{\paqEightLColour}{\pending{paq8px -8L colour}}
+\newcommand{\paqNineLGrey}{\pending{paq8px -9L grey}}
+\newcommand{\paqNineLColour}{\pending{paq8px -9L colour}}
+\newcommand{\cmixDevGrey}{\pending{cmix grey}}
+\newcommand{\cmixDevColour}{\pending{cmix colour}}
+\newcommand{\jxlDevGrey}{\pending{JPEG XL e10 grey}}
+\newcommand{\jxlDevColour}{\pending{JPEG XL e10 colour}}
+% Validation (DIV2K 0801-0824, full size, seen before; checking only).
+\newcommand{\valTP}{\pending{val Truepix bytes}}
+\newcommand{\valPaq}{\pending{val paq8px bytes}}
+\newcommand{\valGap}{\pending{val gap}}
+\newcommand{\valWins}{\pending{val wins}}
+\newcommand{\valJxlGain}{\pending{val JPEG XL e10 larger by}}
+% Locked set (DIV2K 0889-0900, never opened; scored once by a frozen build).
+\newcommand{\lockTP}{\pending{locked Truepix bytes}}
+\newcommand{\lockPaq}{\pending{locked paq8px bytes}}
+\newcommand{\lockGap}{\pending{locked gap}}
+\newcommand{\lockWins}{\pending{locked wins}}
+\newcommand{\lockJxlGain}{\pending{locked JPEG XL e10 larger by}}
+% LPCB.
+\newcommand{\lpcbTP}{\pending{LPCB Truepix bytes}}
+\newcommand{\lpcbGap}{\pending{LPCB gap to paq8px v216}}
+% Speed, memory and portability of the current build.
+\newcommand{\curEncGrey}{193.6}
+\newcommand{\curEncColour}{268.3}
+\newcommand{\curDecColour}{302.0}
+\newcommand{\curMem}{\pending{peak MB}}
+\newcommand{\curXbuild}{\pending{cross-build check}}
+
+% ============================================================================
+% MEASURED -- fixed numbers with their sources.
+% ============================================================================
+% --- dev set geometry (bench.py): 16 + 16 crops of 800x600 from DIV2K 0825-0840
+\newcommand{\devPixels}{7{,}680{,}000}
+
+% --- paq8px -8 (v218, commit 397df347) on the full dev set (commit 60d0f95 and earlier)
+\newcommand{\paqGrey}{3{,}722{,}467}
+\newcommand{\paqColour}{7{,}631{,}221}
+\newcommand{\paqGreyBpp}{3.878}
+\newcommand{\paqColourBpsp}{2.650}
+
+% --- milestones on the full dev set (gap = TP/paq - 1, in %)
+\newcommand{\baseGreyGap}{4.94}      % bdd0b40: paq8px 4.71% / 6.50% smaller => +4.94 / +6.95
+\newcommand{\baseColourGap}{6.95}
+\newcommand{\baseGreySmaller}{4.71}
+\newcommand{\baseColourSmaller}{6.50}
+\newcommand{\baseJxlGrey}{3.05}      % bdd0b40: JPEG XL e10 larger than the baseline by
+\newcommand{\baseJxlColour}{4.79}
+\newcommand{\baseValJxl}{5.35}       % bdd0b40: val, JPEG XL e10 larger, 24/24
+\newcommand{\preGrey}{3{,}789{,}047} % r24 (16a6fb8), before the networks
+\newcommand{\preColour}{7{,}807{,}472}
+\newcommand{\preGreyGap}{1.79}
+\newcommand{\preColourGap}{2.31}
+\newcommand{\nnGrey}{3{,}748{,}451}  % 405834c, online networks
+\newcommand{\nnColour}{7{,}724{,}582}
+\newcommand{\nnGreyGap}{0.70}
+\newcommand{\nnColourGap}{1.22}
+\newcommand{\nnGreyGain}{1.07}
+\newcommand{\nnColourGain}{1.06}
+\newcommand{\nnCpu}{1.9}             % x CPU of the previous build
+\newcommand{\cOneGrey}{3{,}748{,}591}  % dc7b4e3, combined
+\newcommand{\cOneColour}{7{,}721{,}548}
+\newcommand{\cOneGreyGap}{0.70}
+\newcommand{\cOneColourGap}{1.18}
+\newcommand{\cTwoGrey}{3{,}741{,}055}  % 23b5bac, combined2
+\newcommand{\cTwoColour}{7{,}687{,}553}
+\newcommand{\cTwoGreyGap}{0.50}
+\newcommand{\cTwoColourGap}{0.74}
+\newcommand{\cThreeGrey}{3{,}733{,}576}  % 60d0f95, combined3
+\newcommand{\cThreeColour}{7{,}648{,}814}
+\newcommand{\cThreeGreyGap}{0.30}
+\newcommand{\cThreeColourGap}{0.23}
+\newcommand{\cThreeGreyGapNum}{0.298}
+\newcommand{\cThreeColourGapNum}{0.231}
+\newcommand{\cThreeGreyBpp}{3.889}
+\newcommand{\cThreeColourBpsp}{2.656}
+\newcommand{\cThreeGreyWins}{6}      % of 16
+\newcommand{\cThreeColourWins}{4}
+\newcommand{\cThreeEncGrey}{64}      % s/MP, lightly loaded machine
+\newcommand{\cThreeEncColour}{183}
+\newcommand{\paqEncGrey}{40}
+\newcommand{\paqEncColour}{282}
+\newcommand{\cThreeVsTwoGrey}{0.20}
+\newcommand{\cThreeVsTwoColour}{0.50}
+
+% --- val (Set A, DIV2K 0801-0824), small-gains build (3504b83), all exact
+\newcommand{\valFourTiles}{65{,}158{,}858}
+\newcommand{\valOneTile}{65{,}053{,}698}
+\newcommand{\valKeep}{65{,}033{,}352}
+\newcommand{\valKeepGain}{0.193}
+\newcommand{\valOneWins}{20}
+\newcommand{\valOldPaper}{68{,}064{,}254}  % the November paper's Set A total
+
+% --- colour look-ahead after combined3 (1b8376d .. e706c40), no prior, colour
+\newcommand{\laStart}{7{,}662{,}624}
+\newcommand{\laEnd}{7{,}644{,}918}
+\newcommand{\laGain}{0.231}
+
+% --- this session: pretrained online networks (6d2fa83), 6+6 dev crops, encode only
+\newcommand{\niGreyFrom}{1{,}505{,}704}
+\newcommand{\niGreyTo}{1{,}502{,}922}
+\newcommand{\niColourFrom}{3{,}099{,}376}
+\newcommand{\niColourTo}{3{,}092{,}916}
+\newcommand{\niGreyGain}{0.185}
+\newcommand{\niColourGain}{0.208}
+\newcommand{\niCrops}{16}           % training crops chained
+\newcommand{\niSize}{2.1}           % MB of header
+\newcommand{\niValues}{60{,}929}    % learned values per plane
+
+% --- this session: offline network (8727532, base30), 4+4 dev crops, no priors, encode only
+\newcommand{\offGreyFrom}{921{,}778}
+\newcommand{\offGreyTo}{912{,}503}
+\newcommand{\offColourFrom}{1{,}857{,}712}
+\newcommand{\offColourTo}{1{,}836{,}763}
+\newcommand{\offGreyGain}{1.006}
+\newcommand{\offColourGain}{1.128}
+\newcommand{\offTime}{25}           % % more encode time
+\newcommand{\offPortBits}{4.0621}   % bits/sample on 0825.pgm, C++ and PyTorch
+\newcommand{\offNoNet}{246{,}344}   % 0825.pgm, no priors (5c35dfb)
+\newcommand{\offBaseThirty}{243{,}173}
+\newcommand{\offWinFour}{242{,}641}
+\newcommand{\offWinFourGain}{1.50}
+\newcommand{\offBaseThirtyGain}{1.29}
+\newcommand{\offParams}{467{,}757}  % float32 weights over the three win4 networks
+\newcommand{\offParamMB}{1.87}
+
+% --- standalone offline models (nn/runs/*/result.json), 16+16 dev crops, bits per sample
+\newcommand{\nnTrainPhotos}{48}
+\newcommand{\nnTrainMpx}{134}
+\newcommand{\nnBatch}{131{,}072}
+\newcommand{\nnRate}{1.6}           % M samples/s per plane on the RTX 3050 Laptop
+% base30
+\newcommand{\sbG}{3.947}\newcommand{\sbR}{2.181}\newcommand{\sbB}{2.102}\newcommand{\sbRGB}{2.744}
+\newcommand{\sbVsG}{1.50}\newcommand{\sbVsC}{3.30}\newcommand{\sbMacs}{154{,}880}\newcommand{\sbSteps}{20{,}398}
+% fixed30
+\newcommand{\sfG}{3.954}\newcommand{\sfR}{2.188}\newcommand{\sfB}{2.126}\newcommand{\sfRGB}{2.756}
+\newcommand{\sfVsG}{1.67}\newcommand{\sfVsC}{3.77}\newcommand{\sfMacs}{154{,}880}\newcommand{\sfSteps}{20{,}304}
+% gtest (1.5 minutes)
+\newcommand{\sgG}{4.026}\newcommand{\sgR}{2.331}\newcommand{\sgB}{2.278}\newcommand{\sgRGB}{2.878}
+\newcommand{\sgVsG}{3.53}\newcommand{\sgVsC}{8.38}\newcommand{\sgMacs}{154{,}880}\newcommand{\sgSteps}{1{,}055}
+% wide384
+\newcommand{\swG}{3.924}\newcommand{\swR}{2.164}\newcommand{\swB}{2.090}\newcommand{\swRGB}{2.726}
+\newcommand{\swVsG}{0.89}\newcommand{\swVsC}{2.64}\newcommand{\swMacs}{197{,}760}\newcommand{\swSteps}{16{,}288}
+% win4 (used in the current build)
+\newcommand{\sxG}{3.917}\newcommand{\sxR}{2.159}\newcommand{\sxB}{2.085}\newcommand{\sxRGB}{2.720}
+\newcommand{\sxVsG}{0.73}\newcommand{\sxVsC}{2.43}\newcommand{\sxMacs}{164{,}608}\newcommand{\sxSteps}{18{,}915}
+
+% --- naive projection: combined3 x (1 - look-ahead) x (1 - pretrained) x (1 - offline)
+% grey  3,733,576 x 0.99815 x 0.98994            = 3,689,179  -> -0.89% vs paq8px
+% colour 7,648,814 x (7,644,918/7,662,624) x 0.99792 x 0.98872 = 7,529,367 -> -1.33%
+\newcommand{\projGreyGap}{$-$0.89}
+\newcommand{\projColourGap}{$-$1.33}
+\newcommand{\projGreyGapNum}{-0.89}
+\newcommand{\projColourGapNum}{-1.33}
+
+% --- negative results (quick.jsonl, first 6 dev crops, no prior; base 1,508,051 / 3,104,654)
+\newcommand{\nrBaseGrey}{1{,}508{,}051}
+\newcommand{\nrBaseColour}{3{,}104{,}654}
+\newcommand{\rmBestGrey}{0.029}     % resmap_p (= commit 50144fb)
+\newcommand{\rmBestColour}{0.038}
+\newcommand{\rmBestWins}{11}        % of 12
+\newcommand{\rmRGrey}{0.028}        % resmap_r
+\newcommand{\rmRColour}{0.041}
+\newcommand{\rmVariants}{15}        % distinct resmap_* tags measured in quick.jsonl
+\newcommand{\mcGrey}{0.060}         % ctx_MIXC (= commit 2ff0978)
+\newcommand{\mcColour}{0.062}
+\newcommand{\mcConstGrey}{0.018}    % same mixers, constant selectors: worse by
+\newcommand{\mcConstColour}{0.011}
+\newcommand{\apmGrey}{0.134}        % ctx_APM: worse by
+\newcommand{\apmColour}{0.117}
+\newcommand{\apmLow}{0.03}          % range over the extra-stage variants (session summary), worse by
+\newcommand{\apmHigh}{0.13}
+\newcommand{\lqMixGrey}{0.000}      % ctx_LQMIX
+\newcommand{\lqMixColour}{$-$0.003}
+\newcommand{\lqCtxGrey}{$-$0.002}     % ctx_LQCTX
+\newcommand{\lqCtxColour}{+0.006}
+\newcommand{\tblTwentyGrey}{0.016}  % c17eb72: TABLE_BITS 20, not taken
+\newcommand{\tblTwentyColour}{0.011}
+\newcommand{\tblTwentyMB}{132}
+
+% --- literature (encode.su LPCB thread, July 2026)
+\newcommand{\lpcbCmix}{906{,}796{,}260}
+\newcommand{\lpcbPaqOld}{906{,}255{,}650}
+\newcommand{\lpcbPaqNew}{887{,}823{,}381}
+\newcommand{\lpcbNewVsCmix}{2.09}   % paq8px v216 smaller than cmix v16 by
+\newcommand{\lpcbOldVsCmix}{0.06}
+% --- official LPCB page (http://qlic.altervista.org/, updated 14-Aug-2026)
+% 107 24-bit RGB images, 3,462,571,880 bytes uncompressed. % = size relative to cmix (as on the page;
+% FLIF and cwebp computed by us). bpsp = bytes x 8 / 3,462,571,880 (computed by us).
+\newcommand{\lpcbImages}{107}
+\newcommand{\lpcbRaw}{3{,}462{,}571{,}880}
+\newcommand{\lpcbUpdated}{14 August 2026}
+\newcommand{\lpcbGralic}{971{,}986{,}179}
+\newcommand{\lpcbBmf}{995{,}740{,}780}
+\newcommand{\lpcbFlif}{1{,}126{,}954{,}659}
+\newcommand{\lpcbWebp}{1{,}194{,}936{,}668}
+\newcommand{\lpcbPctPaq}{97.91}
+\newcommand{\lpcbPctCmix}{100.00}
+\newcommand{\lpcbPctGralic}{107.18}
+\newcommand{\lpcbPctBmf}{109.80}
+\newcommand{\lpcbPctFlif}{124.28}
+\newcommand{\lpcbPctWebp}{131.78}
+\newcommand{\lpcbBpspPaq}{2.051}
+\newcommand{\lpcbBpspCmix}{2.095}
+\newcommand{\lpcbBpspGralic}{2.246}
+\newcommand{\lpcbBpspBmf}{2.301}
+\newcommand{\lpcbBpspFlif}{2.604}
+\newcommand{\lpcbBpspWebp}{2.761}
+\newcommand{\lpcbGralicVsPaq}{9.5}   % GraLIC larger than paq8px v216 by (971,986,179 / 887,823,381 - 1)
+\newcommand{\lpcbBmfVsPaq}{12.2}     % BMF larger than paq8px v216 by
+% --- learned codecs on DIV2K, bpsp (arXiv:2502.16163, Table 1)
+\newcommand{\litJxl}{2.79}\newcommand{\litIvpf}{2.68}\newcommand{\litIflow}{2.57}
+\newcommand{\litDlpr}{2.55}\newcommand{\litLlm}{2.29}
+% derived, approximate: JPEG XL e10 on our dev crops from the baseline ratios (bdd0b40)
+\newcommand{\jxlDevGreyApprox}{4.03}     % MB
+\newcommand{\jxlDevColourApprox}{8.55}   % MB
+\newcommand{\jxlDevColourBpspApprox}{2.97}
+\newcommand{\cThreeVsJxlGrey}{7.3}       % combined3 smaller than JPEG XL e10 by about
+\newcommand{\cThreeVsJxlColour}{10.6}
+
+% --- model sizes (truepix-core.cpp at 5c35dfb)
+\newcommand{\nInputs}{124}
+\newcommand{\nMixers}{14}
+\newcommand{\nCtx}{23}
+\newcommand{\nApm}{4}
+\newcommand{\nNodes}{80}
+\newcommand{\ctxMB}{72}            % 23 x 2^19 x 6 bytes per plane model
+
+% --- history
+\newcommand{\nCommits}{73}
+
+% ============================================================================
+% PLOT DATA
+% ============================================================================
+% Figure 4: gap to paq8px -8 (%) on the full dev set, by milestone.
+% 0 bdd0b40 baseline, 1 16a6fb8 (r24) mixer prior, 2 405834c online networks,
+% 3 dc7b4e3 combined, 4 23b5bac combined2, 5 60d0f95 combined3.
+\pgfplotstableread{
+i grey  colour
+0 4.943 6.952
+1 1.789 2.310
+2 0.698 1.223
+3 0.702 1.184
+4 0.499 0.738
+5 0.298 0.231
+}\tltable
+
+% Figure 5: saving (%) of single changes, from their commit messages.
+% y = position, g = grey saving, c = colour saving (NaN: not applicable or not measured).
+\pgfplotstableread{
+y  g      c      label
+13 1.006  1.128  {Offline network (8727532) [4+4, no prior]}
+12 1.07   1.06   {Online networks (405834c) [32]}
+11 0.360  0.374  {Learned mixer starts (16a6fb8) [32]}
+10 0.254  0.683  {Local distributions (45327e6) [32]}
+9  0.125  0.632  {Colour slopes (14c6e36) [32]}
+8  0.000  0.519  {Colour-difference OLS (9d8b56e) [32]}
+7  0.436  0.286  {Mixers by brightness, error, edge (5ec9dbf) [32]}
+6  0.419  0.130  {Per-set mixer rates (256fafe) [32]}
+5  0.350  0.170  {Fast directional fits (4e63ee2) [32]}
+4  0.006  0.287  {One-row look-ahead (eccf40c) [32, no prior]}
+3  0.185  0.208  {Pretrained online nets (6d2fa83) [6+6]}
+2  0.000  0.142  {Colour trends from green (b88f3d6) [32, no prior]}
+1  0.111  0.120  {Slower pixel network (4d93099) [32, no prior]}
+}\abtable
+
+% Figure 6: standalone offline models on the 16 + 16 dev crops (bits per sample).
+% i: run order; macs: largest of the three nets (B); G: grey; RGB: mean over G, R, B.
+\pgfplotstableread{
+i macs   minutes G      RGB    name
+0 154880 1.5     4.0264 2.8785 gtest
+1 154880 30      3.9542 2.7560 fixed30
+2 154880 30      3.9473 2.7435 base30
+3 197760 30      3.9237 2.7260 wide384
+4 164608 30      3.9175 2.7203 win4
+}\sotable
+
+% Reference lines in Figure 6 (bits per sample, full dev set).
+\newcommand{\refTPGrey}{3.8891}
+\newcommand{\refPaqGrey}{3.8776}
+\newcommand{\refTPColour}{2.6558}
+\newcommand{\refPaqColour}{2.6497}
+
+% ============================================================================
+% MORE MEASURED NUMBERS used in the text
+% ============================================================================
+% November paper (truepixnov): lead over JPEG XL e10 on three hold-out sets; gap to paq8px on tuning crops
+\newcommand{\novJxlLo}{3.6}
+\newcommand{\novJxlHi}{4.3}
+\newcommand{\novPaqGrey}{4.9}
+\newcommand{\novPaqColour}{6.6}
+% learned mixer starts: 16a6fb8 (dense mixers) and 9b9a135 (all other mixers, small tables)
+\newcommand{\priorDenseGrey}{0.360}
+\newcommand{\priorDenseColour}{0.374}
+\newcommand{\priorRestGrey}{0.041}
+\newcommand{\priorRestColour}{0.086}
+% wins of the subset experiments
+\newcommand{\niWins}{12}            % of 12
+\newcommand{\offWins}{8}            % of 8
+\newcommand{\winFourVsBase}{0.22}   % 0825.pgm, win4 vs base30 (5c35dfb)
+\newcommand{\offMacsG}{145{,}664}
+\newcommand{\offMacsB}{164{,}608}
+% gtest (1.5 min) against base30 (30 min), grey bits/sample: 4.0264 vs 3.9473
+\newcommand{\gtestVsBase}{2.0}
+% LLM+BPG against JPEG-XL in arXiv:2502.16163 Table 1: 1 - 2.29/2.79
+\newcommand{\litLlmVsJxl}{18}
+% bdd0b40 (16 Dec 16:39) to 60d0f95 (17 Dec 17:55)
+\newcommand{\devHours}{25}
+\newcommand{\baseValWins}{24}
+% earlier negative results, from commit messages
+\newcommand{\replayTwoLoss}{0.1}     % f7009e2, three test files
+\newcommand{\netOnlyPLoss}{0.19}     % a751b5b
+\newcommand{\apmPriorGain}{0.003}    % 9b9a135 (grey; colour 0.002)
+\newcommand{\apmPriorValues}{127k}
+
+% ============================================================================
+% FULL DEV RUN OF THE CURRENT BUILD (coordinator, 24 Dec 2026)
+% Codec of 5c35dfb (bench commit 6bd4d32): offline win4 network + regenerated mixer prior,
+% built with TRUEPIX_NO_NETPRIOR (pretrained online networks NOT used). bench.py with decoding,
+% all 32 files exact. Run on the Ryzen 7 5800HS laptop under load.
+% paq8px -8 re-measured on this machine for all 32 crops: grey 3,722,467 and colour 7,631,221,
+% both identical to the Linux totals.
+% ============================================================================
+\newcommand{\devFullCodec}{5c35dfb}
+\newcommand{\devFullBench}{6bd4d32}
+\newcommand{\devFullGreySave}{0.697}       % Truepix smaller than paq8px -8 by (= -gap)
+\newcommand{\devFullColourSave}{1.054}
+\newcommand{\devFullGreyGapPrecise}{$-$0.697}
+\newcommand{\devFullColourGapPrecise}{$-$1.054}
+\newcommand{\devFullGreyBest}{1.79}       % per-crop grey: Truepix smaller by 0.01% to 1.79%
+\newcommand{\devFullGreyLeast}{0.01}
+\newcommand{\devFullColourBpp}{7.865}     % bits per pixel
+\newcommand{\devFullVsCThreeGrey}{0.992}  % smaller than combined3 by
+\newcommand{\devFullVsCThreeColour}{1.282}
+\newcommand{\curDecGrey}{195.7}           % s/MP, loaded laptop
+\newcommand{\paqEncGreyHere}{240}         % paq8px -8 grey encode on the same laptop, about
+% colour per crop (paq8px -8 on the laptop): one loss, 0833.ppm; others -0.09% (0827) to -2.58% (0828)
+\newcommand{\lossTP}{251{,}198}\newcommand{\lossPaq}{250{,}880}\newcommand{\lossPct}{0.13}
+\newcommand{\devFullColourLeast}{0.09}\newcommand{\devFullColourBest}{2.58}
+\newcommand{\paqEncColourHere}{898.9}     % paq8px -8 colour encode, s/MP, loaded laptop

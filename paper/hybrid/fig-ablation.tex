@@ -1,0 +1,22 @@
+% Savings of single changes (Figure 5). Data in numbers.tex (\abtable).
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.55\textwidth, height=98mm,
+  xbar, bar width=3.4pt,
+  xmin=0, xmax=1.25,
+  ytick=data, yticklabels from table={\abtable}{label},
+  yticklabel style={font=\scriptsize, align=right},
+  y dir=normal, ymin=0.4, ymax=13.6,
+  xlabel={Saving on the dev crops (\%)},
+  xmajorgrids, grid style={ink!12},
+  legend style={at={(0.98,0.03)}, anchor=south east, legend columns=1, fill=white},
+  enlarge y limits=0.0,
+  nodes near coords={\pgfmathprintnumber[fixed,fixed zerofill,precision=2]{\pgfplotspointmeta}}, nodes near coords style={font=\tiny, text=ink!80},
+  point meta=explicit,
+]
+\addplot[fill=ours!75, draw=none, bar shift=1.9pt] table[x=g, y=y, meta=g] {\abtable};
+\addlegendentry{Grey}
+\addplot[fill=rival!75, draw=none, bar shift=-1.9pt] table[x=c, y=y, meta=c] {\abtable};
+\addlegendentry{Colour}
+\end{axis}
+\end{tikzpicture}
