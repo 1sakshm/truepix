@@ -69,6 +69,20 @@ def max_rows(group):
     return "\n".join(rows)
 
 
+def max_towers(group, rival="paq8px-8", scale=3.0):
+    """One bar per crop: how much smaller Truepix Max's file was than the rival's, sorted."""
+    codecs = DEV["groups"][group]["codecs"]
+    ours, theirs = codecs["truepix"]["files"], codecs[rival]["files"]
+    saved = sorted(((theirs[k] - ours[k]) / theirs[k] * 100, k) for k in ours)
+    bars = "".join(
+        f'<i class="{"loss" if pct < 0 else ""}" style="--h:{max(abs(pct) / scale * 100, 1.5):.1f}%;--i:{index}" '
+        f'title="DIV2K {stem}: {"paq8px smaller by " + f"{-pct:.2f}" if pct < 0 else f"{pct:.2f}% saved"}"></i>'
+        for index, (pct, stem) in enumerate(saved)
+    )
+    wins = sum(pct > 0 for pct, _ in saved)
+    return bars, wins, len(saved), saved
+
+
 def savings():
     lines = (PAPER / "data" / "savings.dat").read_text().split("\n")[1:]
     values = [(fields[1], float(fields[2])) for fields in map(str.split, filter(None, lines))]
@@ -96,6 +110,8 @@ def wall():
 
 
 bars, values = savings()
+grey_towers, grey_wins, grey_n, grey_saved = max_towers("grey")
+colour_towers, colour_wins, colour_n, colour_saved = max_towers("colour")
 page = (HERE / "template.html").read_text(encoding="utf-8")
 for key, value in {
     "@@METHODS@@": method_rows(),
@@ -105,6 +121,14 @@ for key, value in {
     "@@SPEED@@": speed_rows(),
     "@@WALL@@": wall(),
     "@@MAX_GREY@@": max_rows("grey"),
+    "@@MAX_GREY_TOWERS@@": grey_towers,
+    "@@MAX_GREY_WINS@@": f"{grey_wins} of {grey_n}",
+    "@@MAX_GREY_BEST@@": f"{grey_saved[-1][0]:.2f}",
+    "@@MAX_GREY_CLOSEST@@": f"{grey_saved[0][1]}, the gap was {grey_saved[0][0]:.2f}%",
+    "@@MAX_COLOUR_TOWERS@@": colour_towers,
+    "@@MAX_COLOUR_WINS@@": f"{colour_wins} of {colour_n}",
+    "@@MAX_COLOUR_BEST@@": f"{colour_saved[-1][0]:.2f}",
+    "@@MAX_COLOUR_LOSS@@": f"On {colour_saved[0][1]}, the red bar, paq8px was {-colour_saved[0][0]:.2f}% smaller." if colour_saved[0][0] < 0 else "",
     "@@MAX_COLOUR@@": max_rows("colour"),
     "@@BUILDS@@": ", ".join(BUILDS),
     "@@MARK@@": (HERE / "logo.svg").read_text(encoding="utf-8").strip().replace(' role="img" aria-label="Truepix"', ' aria-hidden="true"'),
