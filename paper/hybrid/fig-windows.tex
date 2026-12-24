@@ -1,0 +1,40 @@
+% Context windows of the offline network (Figure 2). Cell (dx, dy); dy grows downwards.
+\begin{tikzpicture}[x=3.1mm, y=-3.1mm, font=\tiny]
+% ---------------- (a) the coded plane
+\begin{scope}
+  \foreach \dy in {-5,...,2}{\foreach \dx in {-5,...,5}{\draw[ink!15, fill=white] (\dx-0.5,\dy-0.5) rectangle ++(1,1);}}
+  % causal window R = C = 4: rows -4..-1 with dx -4..4, then row 0 with dx -4..-1
+  \foreach \dy in {-4,...,-1}{\foreach \dx in {-4,...,4}{\draw[ink!40, fill=softblue] (\dx-0.5,\dy-0.5) rectangle ++(1,1);}}
+  \foreach \dx in {-4,...,-1}{\draw[ink!40, fill=softblue] (\dx-0.5,-0.5) rectangle ++(1,1);}
+  % the reference neighbours used for c and s
+  \foreach \dx/\dy/\t in {-1/0/W, 0/-1/N, -1/-1/NW, 1/-1/NE}{\node[ink] at (\dx,\dy) {\t};}
+  % base30 window (R = C = 3)
+  \draw[third, line width=0.7pt, dashed] (-3.5,-3.5) -- (3.5,-3.5) -- (3.5,-0.5) -- (-0.5,-0.5) -- (-0.5,0.5) -- (-3.5,0.5) -- cycle;
+  % current sample
+  \draw[rival, line width=1pt, fill=softred] (-0.5,-0.5) rectangle ++(1,1);
+  \node[rival] at (0,0) {\textbf{x}};
+  \node[font=\scriptsize, anchor=south] at (0,-6) {(a) plane being coded};
+\end{scope}
+% ---------------- (b) an earlier plane
+\begin{scope}[xshift=40mm]
+  \foreach \dy in {-5,...,2}{\foreach \dx in {-5,...,5}{\draw[ink!15, fill=white] (\dx-0.5,\dy-0.5) rectangle ++(1,1);}}
+  % readable under LOOK = 2: all rows up to y + 1, and row y + 2 up to x + 2
+  \foreach \dy in {-5,...,1}{\foreach \dx in {-5,...,5}{\draw[ink!15, fill=soft] (\dx-0.5,\dy-0.5) rectangle ++(1,1);}}
+  \foreach \dx in {-5,...,2}{\draw[ink!15, fill=soft] (\dx-0.5,1.5) rectangle ++(1,1);}
+  % window PR = PC = 3: rows -3..+2, columns -3..+2
+  \foreach \dy in {-3,...,2}{\foreach \dx in {-3,...,2}{\draw[ink!40, fill=softgreen] (\dx-0.5,\dy-0.5) rectangle ++(1,1);}}
+  % base30 window (PR = PC = 2)
+  \draw[third, line width=0.7pt, dashed] (-2.5,-2.5) rectangle (2.5,2.5);
+  \draw[ours, line width=1pt] (-0.5,-0.5) rectangle ++(1,1);
+  \node[ours] at (0,0) {\textbf{q}};
+  \node[ink] at (2,2) {\textbf{+2}};
+  \node[font=\scriptsize, anchor=south] at (0,-6) {(b) each earlier plane};
+\end{scope}
+% ---------------- legend
+\begin{scope}[yshift=-11mm, xshift=-17mm, x=1mm, y=1mm]
+  \draw[ink!40, fill=softblue] (0,0) rectangle ++(3,3); \node[anchor=west, font=\scriptsize] at (4,1.5) {causal window};
+  \draw[ink!40, fill=softgreen] (27,0) rectangle ++(3,3); \node[anchor=west, font=\scriptsize] at (31,1.5) {look-ahead window};
+  \draw[ink!15, fill=soft] (0,-5) rectangle ++(3,3); \node[anchor=west, font=\scriptsize] at (4,-3.5) {decoded, unused};
+  \draw[third, dashed, line width=0.7pt] (27,-5) rectangle ++(3,3); \node[anchor=west, font=\scriptsize] at (31,-3.5) {smaller \texttt{base30} window};
+\end{scope}
+\end{tikzpicture}

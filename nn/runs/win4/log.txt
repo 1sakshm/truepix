@@ -1,0 +1,42 @@
+48 training images x 2 variants, 268.3 Mpx on the GPU (0.81 GB), device NVIDIA GeForce RTX 3050 Laptop GPU
+config {"R": 4, "C": 4, "PR": 3, "PC": 3, "hidden": [256, 256, 256], "K": 5, "norm": "act"} inputs [42, 79, 116] MACs [145664, 155136, 164608] batch 131072
+peak GPU memory 2.36 GB
+step 500 0.8 min lr 2.00e-03 train bits G/R/B 3.6241 2.5586 2.4563
+step 1000 1.5 min lr 1.99e-03 train bits G/R/B 3.4959 2.2752 2.1538
+step 1500 2.3 min lr 1.97e-03 train bits G/R/B 3.4757 2.2121 2.1032
+step 2000 3.1 min lr 1.95e-03 train bits G/R/B 3.4619 2.1826 2.0664
+step 2500 3.9 min lr 1.92e-03 train bits G/R/B 3.4569 2.1631 2.0420
+step 3000 4.7 min lr 1.88e-03 train bits G/R/B 3.4489 2.1459 2.0288
+step 3500 5.5 min lr 1.84e-03 train bits G/R/B 3.4432 2.1367 2.0107
+step 4000 6.3 min lr 1.79e-03 train bits G/R/B 3.4402 2.1262 1.9989
+step 4500 7.1 min lr 1.74e-03 train bits G/R/B 3.4371 2.1168 1.9943
+step 5000 7.9 min lr 1.68e-03 train bits G/R/B 3.4340 2.1080 1.9866
+step 5500 8.7 min lr 1.62e-03 train bits G/R/B 3.4327 2.1031 1.9772
+step 6000 9.5 min lr 1.55e-03 train bits G/R/B 3.4313 2.0980 1.9726
+step 6500 10.2 min lr 1.48e-03 train bits G/R/B 3.4284 2.0916 1.9641
+step 7000 11.0 min lr 1.41e-03 train bits G/R/B 3.4264 2.0883 1.9596
+step 7500 11.8 min lr 1.33e-03 train bits G/R/B 3.4249 2.0828 1.9550
+step 8000 12.6 min lr 1.25e-03 train bits G/R/B 3.4243 2.0803 1.9504
+step 8500 13.4 min lr 1.17e-03 train bits G/R/B 3.4225 2.0776 1.9464
+step 9000 14.2 min lr 1.09e-03 train bits G/R/B 3.4216 2.0738 1.9414
+step 9500 15.0 min lr 1.01e-03 train bits G/R/B 3.4202 2.0687 1.9404
+step 10000 15.8 min lr 9.27e-04 train bits G/R/B 3.4195 2.0673 1.9373
+step 10500 16.6 min lr 8.45e-04 train bits G/R/B 3.4187 2.0635 1.9343
+step 11000 17.4 min lr 7.65e-04 train bits G/R/B 3.4175 2.0622 1.9309
+step 11500 18.2 min lr 6.86e-04 train bits G/R/B 3.4171 2.0606 1.9289
+step 12000 19.0 min lr 6.09e-04 train bits G/R/B 3.4166 2.0585 1.9263
+step 12500 19.8 min lr 5.35e-04 train bits G/R/B 3.4159 2.0574 1.9236
+step 13000 20.6 min lr 4.65e-04 train bits G/R/B 3.4151 2.0555 1.9217
+step 13500 21.4 min lr 3.98e-04 train bits G/R/B 3.4147 2.0540 1.9205
+step 14000 22.2 min lr 3.35e-04 train bits G/R/B 3.4136 2.0524 1.9187
+step 14500 23.0 min lr 2.78e-04 train bits G/R/B 3.4133 2.0514 1.9173
+step 15000 23.7 min lr 2.25e-04 train bits G/R/B 3.4130 2.0507 1.9157
+step 15500 24.5 min lr 1.77e-04 train bits G/R/B 3.4130 2.0499 1.9150
+step 16000 25.3 min lr 1.35e-04 train bits G/R/B 3.4125 2.0489 1.9140
+step 16500 26.1 min lr 9.98e-05 train bits G/R/B 3.4119 2.0483 1.9132
+step 17000 26.9 min lr 7.04e-05 train bits G/R/B 3.4115 2.0481 1.9128
+step 17500 27.7 min lr 4.76e-05 train bits G/R/B 3.4113 2.0477 1.9124
+step 18000 28.5 min lr 3.16e-05 train bits G/R/B 3.4115 2.0477 1.9121
+step 18500 29.3 min lr 2.24e-05 train bits G/R/B 3.4109 2.0469 1.9112
+trained 18915 steps (2.48 G samples per plane) in 30.0 min
+DEV {"G": 3.9174637232907936, "R": 2.1585116383053315, "B": 2.0848492980018527, "grey": 3.9174637232907936, "rgb": 2.7202748865326596, "grey_bytes": 3760765.174359162, "rgb_bytes": 7834391.673214059, "vs_truepix_grey": 0.007282341208311172, "vs_truepix_rgb": 0.024262280820799065}

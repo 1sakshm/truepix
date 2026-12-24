@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
-MAGIC = b"TPX1"
+MAGIC = b"TPX2"
 JPEG_MAGIC = b"TPJ1"
 HEADER = struct.Struct("<4sIIBBI")  # magic, width, height, channels, tiles per side, CRC-32
 MODES = ("L", "LA", "RGB", "RGBA")

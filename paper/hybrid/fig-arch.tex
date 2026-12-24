@@ -1,0 +1,40 @@
+% Architecture of the hybrid codec (Figure 1).
+\begin{tikzpicture}[font=\scriptsize]
+% ---- input
+\node[box=softgold, minimum width=22mm, minimum height=11mm] (canvas) at (-42mm,-6.5mm) {Canvas: pixels of all\\planes, errors, costs};
+\node[box=softgold, minimum width=22mm, minimum height=11mm] (tree) at (-42mm,-32.5mm) {Binary decision\\around $P$ (\nNodes\ types)};
+% ---- evidence
+\node[box=softgreen, minimum width=47mm, minimum height=10mm] (cand) at (0,0) {48 candidate predictors (least squares,\\trends, colour differences) $\rightarrow$ blend, $P$};
+\node[box=softblue, minimum width=47mm, minimum height=10mm] (onl) at (0,-13mm) {Online networks$^\dagger$, trained while coding\\2 density nets, 1 decision net};
+\node[box=softred, minimum width=47mm, minimum height=10mm, draw=rival, line width=0.9pt] (off) at (0,-26mm) {\textbf{Offline network, frozen}\\$3\times256$ MLP, mixture of 5 logistics};
+\node[box=soft, minimum width=47mm, minimum height=10mm] (ctx) at (0,-39mm) {\nCtx\ hashed contexts\\fast and slow counters};
+% ---- inputs
+\node[draw=ink!70, rounded corners=2pt, fill=white, minimum width=7mm, minimum height=49mm, inner sep=1pt] (inp) at (32mm,-19.5mm) {\rotatebox{90}{\nInputs\ stretched probabilities}};
+% ---- mixing and coding
+\node[box=softblue, minimum width=24mm, minimum height=9mm] (mix) at (55mm,-6mm) {\nMixers\ mixers$^\dagger$,\\selected by contexts};
+\node[box=softblue, minimum width=24mm, minimum height=9mm] (fin) at (55mm,-19.5mm) {Final mixer$^\dagger$\\(+ decision net)};
+\node[box=softgold, minimum width=24mm, minimum height=9mm] (apm) at (55mm,-33mm) {\nApm\ APMs and\\fixed average};
+\node[box=softgold, minimum width=17mm, minimum height=11mm] (ac) at (83mm,-19.5mm) {Binary\\arithmetic\\coder};
+\node (bits) at (101mm,-19.5mm) {bits};
+% ---- groups
+\begin{scope}[on background layer]
+\node[draw=ink!35, dashed, rounded corners=3pt, inner sep=3pt, fit=(cand)(ctx), label={[font=\scriptsize, ink!70]below:Evidence for the current decision}] {};
+\node[draw=ink!35, dashed, rounded corners=3pt, inner sep=3pt, fit=(mix)(apm), label={[font=\scriptsize, ink!70]above:Mixing}] {};
+\end{scope}
+% ---- arrows
+\coordinate (bus) at (-27mm,0);
+\draw[ink!75, line width=0.55pt] (bus |- cand.west) -- (bus |- ctx.west);
+\draw[ink!75, line width=0.55pt] (canvas.east) -- (canvas.east -| bus);
+\draw[ink!75, line width=0.55pt] (tree.east) -- (tree.east -| bus);
+\foreach \n in {cand,onl,off,ctx}{\draw[flow] (\n.west -| bus) -- (\n.west);}
+\foreach \n in {cand,onl,off,ctx}{\draw[flow] (\n.east) -- (\n.east -| inp.west);}
+\draw[flow] (inp.east |- mix.west) -- (mix.west);
+\draw[flow] (inp.east |- fin.west) -- (fin.west);
+\draw[flow] (mix) -- (fin);
+\draw[flow] (fin) -- (apm);
+\draw[flow] (apm.east) -| (ac.south);
+\draw[flow] (ac) -- (bits);
+% ---- update loop: online parts only
+\draw[flow, dashed, ours] (ac.north) -- ++(0,22mm) -| node[pos=0.3, above, font=\scriptsize, text=ours] {each coded bit and sample updates every online part (not the offline network)} ([xshift=12mm]cand.north);
+\node[anchor=north west, font=\scriptsize, ink!80, align=left] at (-53mm,-50mm) {$^\dagger$\,starts from values learned on training photos (\S\ref{sec:priors})};
+\end{tikzpicture}
