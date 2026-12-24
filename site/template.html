@@ -196,6 +196,13 @@ p { max-width: 40em; margin: 0 0 14px; }
 .max .towers { height: 180px; border-bottom-color: var(--bone); }
 .max .towers i { background: var(--bone); }
 .max .towers i.loss { background: var(--tomato); }
+details.all { margin-top: 32px; }
+details.all summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; background: var(--sun); color: var(--ink); font: 700 0.8125rem var(--data); text-transform: uppercase; cursor: pointer; list-style: none; }
+details.all summary::-webkit-details-marker { display: none; }
+details.all summary::after { content: " +"; white-space: pre; }
+details.all[open] summary::after { content: " \2212"; }
+details.all td:last-child { white-space: nowrap; }
+.max .button.light { margin-top: 20px; background: var(--bone); color: var(--ink); }
 
 .scroll { overflow-x: auto; margin-top: 16px; }
 table { width: 100%; min-width: 480px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -382,6 +389,29 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
         </tbody>
       </table>
     </div>
+    <details class="all">
+      <summary>All @@FULL_COUNT@@ other codec settings</summary>
+      <h3>Grey, 16 crops</h3>
+      <div class="scroll">
+        <table>
+          <thead><tr><th scope="col">Codec</th><th scope="col">Bits per sample</th><th scope="col">Size</th><th scope="col">Encode s/MP</th><th scope="col">Decode s/MP</th><th scope="col">Exact</th></tr></thead>
+          <tbody>
+@@FULL_GREY@@
+          </tbody>
+        </table>
+      </div>
+      <h3>Colour, 16 crops</h3>
+      <div class="scroll">
+        <table>
+          <thead><tr><th scope="col">Codec</th><th scope="col">Bits per sample</th><th scope="col">Size</th><th scope="col">Encode s/MP</th><th scope="col">Decode s/MP</th><th scope="col">Exact</th></tr></thead>
+          <tbody>
+@@FULL_COLOUR@@
+          </tbody>
+        </table>
+      </div>
+      <p class="small" style="margin-top:12px">GraLIC's grey decoder wrote wrong pixels on 5 crops, so its grey size doesn't count. paq8px's output was not decoded; it decodes at about the speed it encodes. Not run: cmix, which needs about 24 GB of memory.</p>
+    </details>
+    <a class="button light" href="codecs-dev.png" download>Download the tables as an image</a>
   </div>
 </section>
 

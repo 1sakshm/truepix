@@ -104,6 +104,22 @@ def max_speed_rows(names=("truepix", "paq8px-8L", "paq8px-8", "bmf-s", "jxl-e10"
     return "\n".join(rows)
 
 
+def full_table(group):
+    """Every codec setting measured on the group, as table rows."""
+    codecs = DEV["groups"][group]["codecs"]
+    base = codecs["truepix"]["bytes"]
+    seconds = lambda v: "&mdash;" if v is None else f"{v:,.0f}" if v >= 10 else f"{v:.2f}"
+    rows = []
+    for name, c in codecs.items():
+        ours = ' class="ours"' if name == "truepix" else ""
+        exact = "not checked" if not c["checked"] else "yes" if not c["wrong"] else f"no, {c['wrong']} wrong"
+        size = "smallest" if name == "truepix" else f"+{(c['bytes'] / base - 1) * 100:.2f}%"
+        label = "Truepix Max" if name == "truepix" else c["label"]
+        rows.append(f'<tr{ours}><th scope="row">{label}</th><td>{c["bpsp"]:.3f}</td><td>{size}</td>'
+                    f'<td>{seconds(c["enc_s_per_mp"])}</td><td>{seconds(c["dec_s_per_mp"])}</td><td>{exact}</td></tr>')
+    return "\n".join(rows)
+
+
 def savings():
     lines = (PAPER / "data" / "savings.dat").read_text().split("\n")[1:]
     values = [(fields[1], float(fields[2])) for fields in map(str.split, filter(None, lines))]
@@ -143,6 +159,9 @@ for key, value in {
     "@@WALL@@": wall(),
     "@@MAX_GREY@@": max_rows("grey"),
     "@@MAX_SPEED@@": max_speed_rows(),
+    "@@FULL_GREY@@": full_table("grey"),
+    "@@FULL_COLOUR@@": full_table("colour"),
+    "@@FULL_COUNT@@": str(len(set(DEV["groups"]["grey"]["codecs"]) | set(DEV["groups"]["colour"]["codecs"])) - 1),
     "@@MAX_GREY_TOWERS@@": grey_towers,
     "@@MAX_GREY_WINS@@": f"{grey_wins} of {grey_n}",
     "@@MAX_GREY_BEST@@": f"{grey_saved[-1][0]:.2f}",
@@ -160,6 +179,7 @@ assert "@@" not in page
 
 (HERE / "index.html").write_text(page, encoding="utf-8")
 shutil.copyfile(PAPER / "paper.pdf", HERE / "paper.pdf")
+shutil.copyfile(HERE.parent / "benchmarks" / "results" / "codecs-dev.png", HERE / "codecs-dev.png")
 
 if len(sys.argv) > 1:  # A copy without the document tags, which the Artifact tool adds itself.
     body = page[page.index("<title>"):].replace("</head>\n<body>\n", "").replace("</body>\n</html>\n", "")
