@@ -4,6 +4,7 @@
     uv run python benchmarks/bench.py run dev          # Truepix on the tuning crops (fast loop)
     uv run python benchmarks/bench.py run dev --rivals # also JPEG XL e9/e10 and paq8px (cached)
     uv run python benchmarks/bench.py run val --rivals # full images, Set A (DIV2K 0801-0824)
+    uv run python benchmarks/bench.py run dev --only paq8px-8L --jobs 1   # one rival, one file at a time
     uv run python benchmarks/bench.py lock             # checksum the locked set without opening it
 
 Everything lives under $TRUEPIX_BENCH (default ~/truepix-bench). Rival results are cached by
@@ -200,10 +201,10 @@ def cached(name, path):
     return r
 
 
-def run(which, rivals, jobs, skip):
+def run(which, rivals, jobs, skip, only=()):
     folder = IMAGES / which
     paths = sorted(folder.glob("*.pgm")) + sorted(folder.glob("*.ppm"))
-    names = ["truepix"] + ([n for n in RIVALS if n not in skip] if rivals else [])
+    names = ["truepix"] + ([n for n in RIVALS if n not in skip and (not only or n in only)] if rivals or only else [])
     rows = {p: {} for p in paths}
     tasks = [(n, p) for n in names for p in paths]
 
@@ -256,6 +257,7 @@ if __name__ == "__main__":
     ap.add_argument("set", nargs="?", default="dev", choices=["dev", "val"])
     ap.add_argument("--rivals", action="store_true")
     ap.add_argument("--skip", nargs="*", default=[])
+    ap.add_argument("--only", nargs="*", default=[], choices=list(RIVALS), help="run just these rivals (implies --rivals)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     a = ap.parse_args()
-    {"setup": setup, "build": build, "lock": lock}.get(a.cmd, lambda: run(a.set, a.rivals, a.jobs, set(a.skip)))()
+    {"setup": setup, "build": build, "lock": lock}.get(a.cmd, lambda: run(a.set, a.rivals, a.jobs, set(a.skip), set(a.only)))()
