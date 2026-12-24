@@ -78,6 +78,31 @@ On Linux or macOS, build without `-static` and with `-pthread`, and name the fil
 `-ffp-contract=off`: without it, files may not decode on other builds. Set `TRUEPIX_CORE` to use
 a codec stored somewhere else.
 
+## What Truepix Max adds
+
+Truepix codes each sample as a series of binary decisions. Dozens of predictors and context models
+each estimate the next bit, and small online neural mixers combine their estimates before an
+arithmetic coder writes them out. The decoder runs the same models, so it gets every pixel back.
+Truepix Max adds two things to the fast build's design:
+
+- **A network trained offline.** A multilayer perceptron (3 layers of 256, about 165,000
+  multiply-adds per pixel) learned on DIV2K training photos to predict each pixel from the pixels
+  around it and from the colour planes already coded. Its predicted distribution becomes six
+  more inputs to the mixers. Its weights are fixed and stored in `truepix-offnet.h` as float bit
+  patterns, so every build reads the same values. On its own it saved about 1% over the codec
+  without it.
+- **Mixers that start trained.** `truepix-prior.h` holds mixer weights learned by coding training
+  crops, so the mixers don't start from scratch on every image.
+
+Nothing from the scored DIV2K images (0801-0900) was used for training. Rebuild the headers with:
+
+```
+uv run python benchmarks/make_prior.py                  # mixer starting weights -> truepix-prior.h
+python nn/train.py --name win4 --R 4 --C 4 --PR 3 --PC 3   # offline network, on a GPU (nn/README.md)
+python nn/export.py nn/runs/win4/model.pt nn/runs/win4/export
+uv run python benchmarks/offnet_header.py nn/runs/win4/export   # -> truepix-offnet.h
+```
+
 ## Browser build
 
 The website runs the real codec on the visitor's device. To rebuild `site/truepix.wasm`, use
