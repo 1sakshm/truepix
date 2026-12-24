@@ -12,7 +12,7 @@ import argparse, os, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HOME = Path(os.environ.get("TRUEPIX_BENCH", "D:/Downloads/truepix-bench"))
+HOME = Path(os.environ.get("TRUEPIX_BENCH", Path.home() / "truepix-bench"))
 SRC = HOME / "images" / "nettrain"
 
 

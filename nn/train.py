@@ -14,9 +14,9 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tpnn
-from evaluate import evaluate
+from evaluate import BENCH, evaluate
 
-TRAIN_GLOBS = ["D:/Downloads/truepix-bench/images/nettrain/*.png", "D:/Downloads/truepix-bench/images/nntrain/*.png"]
+TRAIN_GLOBS = [os.path.join(BENCH, "images", d, "*.png") for d in ("nettrain", "nntrain")]
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
 
 

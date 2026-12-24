@@ -9,7 +9,7 @@ import argparse, json, os, subprocess, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-HOME = Path(os.environ.get("TRUEPIX_BENCH", "D:/Downloads/truepix-bench"))
+HOME = Path(os.environ.get("TRUEPIX_BENCH", Path.home() / "truepix-bench"))
 
 def size(exe, path, env):
     with tempfile.TemporaryDirectory() as t:
