@@ -1,0 +1,22 @@
+% Standalone offline models against the full codec (Figure 6). Data in numbers.tex (\sotable).
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=11mm},
+  width=0.56\columnwidth, height=46mm,
+  xmin=-0.5, xmax=4.5, xtick={0,...,4},
+  xticklabels={gtest,fixed30,base30,wide384,win4},
+  xticklabel style={rotate=40, anchor=north east, font=\scriptsize, inner sep=1pt},
+  ymajorgrids, grid style={ink!12}, title style={font=\footnotesize, yshift=-1.5mm},
+  yticklabel style={/pgf/number format/fixed, /pgf/number format/precision=2},
+  clip=false]
+\nextgroupplot[title={Grey (bits/pixel)}, ymin=3.86, ymax=4.04]
+\addplot[third, line width=0.9pt, mark=*, mark size=1.4pt] table[x=i, y=G] {\sotable};
+\addplot[ours, line width=0.7pt, dashed, domain=-0.5:4.5, samples=2] {\refTPGrey};
+\addplot[rival, line width=0.7pt, densely dotted, domain=-0.5:4.5, samples=2] {\refPaqGrey};
+\node[font=\tiny, ours, anchor=south west] at (axis cs:1.6,\refTPGrey) {Truepix (comb.\,3)};
+\node[font=\tiny, rival, anchor=north west] at (axis cs:1.6,\refPaqGrey) {paq8px \texttt{-8}};
+\nextgroupplot[title={Colour (bits/sample)}, ymin=2.63, ymax=2.90]
+\addplot[third, line width=0.9pt, mark=*, mark size=1.4pt] table[x=i, y=RGB] {\sotable};
+\addplot[ours, line width=0.7pt, dashed, domain=-0.5:4.5, samples=2] {\refTPColour};
+\addplot[rival, line width=0.7pt, densely dotted, domain=-0.5:4.5, samples=2] {\refPaqColour};
+\end{groupplot}
+\end{tikzpicture}

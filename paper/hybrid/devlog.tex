@@ -1,0 +1,86 @@
+% Development log (Appendix A): one row per commit that recorded a measurement.
+% Values are copied from the commit messages (git log origin/main..HEAD on tp-off)
+% and are historical: they never need updating. Saving > 0 means smaller files.
+% Set: F = all 16 + 16 dev crops; F* = all crops, both builds without prior tables;
+% S6 / S4 = first 6 / 4 crops of each group; C1 = one crop.
+{\footnotesize
+\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{0.98}
+\begin{longtable}{@{}l l p{93mm} r r l@{}}
+\caption{Development log, 16--19 December 2026. Savings in \% against the commit before (or as stated), from the commit messages. Bold rows are full-dev milestones with absolute totals in Table~\ref{tab:main}.}\label{tab:devlog}\\
+\toprule
+Commit & Date & Change & Grey & Colour & Set\\
+\midrule
+\endfirsthead
+\toprule
+Commit & Date & Change & Grey & Colour & Set\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\textbf{bdd0b40} & 16 Dec & \textbf{Linux benchmark; baseline (gap +4.94 / +6.95)} & -- & -- & F\\
+d325874 & 16 Dec & Colour planes on separate threads (TPX2) & -- & 0.08 & F\\
+45327e6 & 16 Dec & 8 distributions scaled by each predictor's own nearby errors & 0.254 & 0.683 & F\\
+23736d2 & 16 Dec & 8 more locally scaled predictors & 0.170 & 0.270 & F\\
+8bf8ea5 & 16 Dec & Mixer selected by the locally most accurate predictor & 0.277 & 0.146 & F\\
+c5171ce & 16 Dec & Mixer learning-rate floor 0.001 & 0.035 & 0.019 & F\\
+a887f36 & 16 Dec & Two least-squares predictors, a third group of 8 distributions & $-0.002$ & 0.092 & F\\
+2ec86ab & 16 Dec & Mixer weights start at $2/n$ & 0.157 & 0.221 & F\\
+4846dd7 & 16 Dec & Stacked least-squares and error-weighted predictors & 0.106 & 0.133 & F\\
+5ec9dbf & 16 Dec & Mixers selected by brightness, blend error, edge direction & 0.436 & 0.286 & F\\
+909aacd & 16 Dec & Mixers by $8\times8$ position, diagonal errors, spread, previous residual & 0.076 & 0.055 & F\\
+50231cd & 16 Dec & Final-mixer rate 0.00025 & 0.153 & 0.059 & F\\
+256fafe & 16 Dec & Per-weight-set decaying mixer rate & 0.419 & 0.130 & F\\
+01b8fde & 16 Dec & Refinement-map rate 0.01 & 0.035 & 0.034 & F\\
+14c6e36 & 16 Dec & Local colour slopes, cross-plane gradients & 0.125 & 0.632 & F\\
+9d8b56e & 16 Dec & Least squares on colour differences & 0 & 0.519 & F\\
+276a1a0 & 16 Dec & Colour-difference fit widened to 24 neighbours & 0 & 0.139 & F\\
+f13ea3e & 16 Dec & Fast colour-difference fits, wider slope, joint fit & 0.003 & 0.117 & F\\
+43bc225 & 16 Dec & Learned width factor per local distribution & 0 & 0.075 & F\\
+4e63ee2 & 16 Dec & Four fast directional least-squares fits (first plane) & 0.350 & 0.170 & F\\
+26ea23d & 16 Dec & Directional fast fits for red and blue & $-0.027$ & 0.138 & F\\
+b5c5ccf & 16 Dec & paq8px's polynomial trend predictors (first plane) & 0.107 & 0.052 & F\\
+5164b7b & 16 Dec & Blend learning rate halved & 0.020 & 0.013 & F\\
+\textbf{16a6fb8} & 16 Dec & \textbf{Mixers start from weights learned on photos (``r24'')} & 0.360 & 0.374 & F\\
+9b9a135 & 16 Dec & Every mixer and small tables from learned values & 0.041 & 0.086 & F\\
+c17eb72 & 16 Dec & Checked hash slots & 0.006 & 0.023 & F\\
+3504b83 & 17 Dec & Code $\geq$1\,MP photos as one tile and as four, keep the smaller (val: 0.193) & 0 & 0 & F\\
+\textbf{405834c} & 17 Dec & \textbf{Online density and decision networks} & 1.07 & 1.06 & F\\
+\textbf{dc7b4e3} & 17 Dec & \textbf{Merge: networks + small gains} & -- & -- & F\\
+a984831 & 17 Dec & Pixel network outputs a mixture of three logistics & 0.040 & 0.021 & F*\\
+f7009e2 & 17 Dec & Replay each sample once, about a row later & 0.055 & 0.031 & F*\\
+b88f3d6 & 17 Dec & Spatial trends carried over from green (colour planes) & 0 & 0.142 & F*\\
+53a4eea & 17 Dec & Three more colour-trend candidates & 0 & 0.032 & F*\\
+c0d1465 & 17 Dec & Third APM, keyed by the network mixture & 0.057 & 0.038 & F*\\
+a7b3df1 & 17 Dec & Fourth APM, keyed by the decision network & 0.025 & 0.027 & F*\\
+88e22e3 & 17 Dec & Final mixer reads the network mixture directly & 0.035 & 0.021 & F*\\
+679fd2a & 17 Dec & Red plane: eight more colour trends & 0 & 0.037 & F*\\
+9c21980 & 17 Dec & Train the network on the bin's likelihood & 0.028 & 0.040 & F*\\
+a751b5b & 17 Dec & Colour planes: $P$ halfway between blend and network & 0 & 0.043 & F*\\
+7c32cf0 & 17 Dec & Counter on colour differences at W, N, NE against $P$ & 0 & 0.020 & F*\\
+b68280f & 17 Dec & Counter on earlier planes' exact values here, with $P$ & 0 & 0.030 & F*\\
+1c0bdb7 & 17 Dec & Network input: what the whole model spent on neighbours & 0.031 & 0.046 & F*\\
+cd6d859 & 17 Dec & That cost at more neighbours & 0.030 & 0.036 & F*\\
+aca005c & 17 Dec & Colour branch, priors regenerated & 0.002 & 0.268 & F\\
+d5016e7 & 17 Dec & Network branch, priors regenerated & 0.203 & 0.183 & F\\
+\textbf{23b5bac} & 17 Dec & \textbf{Combined2 measured} & 0.20 & 0.44 & F\\
+4d93099 & 17 Dec & Pixel-network rate 0.00015 & 0.111 & 0.120 & F*\\
+ebd87ce & 17 Dec & APM rate $1/(0.15n+1.5)$, floor 0.001 & 0.074 & 0.073 & F*\\
+eccf40c & 17 Dec & Later planes look one row ahead in earlier planes & 0.006 & 0.287 & F*\\
+7dc87d5 & 17 Dec & Later planes' pixel network at 0.45$\times$ the rate & 0 & 0.075 & F*\\
+5576229 & 17 Dec & A second, slower pixel network & 0.041 & 0.038 & F*\\
+4bbb164 & 17 Dec & Colour branch, priors regenerated (gap +0.49 / +0.37) & -- & -- & F\\
+faf7e03 & 17 Dec & Grey branch, priors regenerated (gap +0.30 / +0.53) & -- & -- & F\\
+\textbf{60d0f95} & 17 Dec & \textbf{Combined3 measured} & 0.20 & 0.50 & F\\
+1b8376d & 17 Dec & Later planes look two rows ahead & -- & 0.033 & F*\\
+7250585 & 17 Dec & Network sees two rows ahead and the first plane's shape & -- & 0.032 & F*\\
+f20d562 & 17 Dec & Least-squares and similarity candidates from the look-ahead & -- & 0.075 & F*\\
+e499cc1 & 17 Dec & Three more look-ahead candidates & -- & 0.026 & F*\\
+a11fa69 & 17 Dec & Later planes' main fits forget more slowly & -- & 0.012 & F*\\
+7c6f440 & 17 Dec & A wide, slow look-ahead fit (60 regressors) & -- & 0.026 & F*\\
+67969e3 & 17 Dec & Fits against the previous plane for the third plane & -- & 0.011 & F*\\
+e706c40 & 17 Dec & Network sees the previous plane's errors right and below & -- & 0.022 & F*\\
+6d2fa83 & 19 Dec & Online networks start from weights learned on 16 photos & 0.185 & 0.208 & S6\\
+8727532 & 19 Dec & Offline network (\texttt{base30}) as six mixer inputs & 1.006 & 1.128 & S4\\
+5c35dfb & 19 Dec & \texttt{win4} offline network, prior regenerated (no-prior check) & 0.22 & -- & C1\\
+\textbf{6bd4d32} & 24 Dec & \textbf{Full dev run of 5c35dfb's codec, no online-network prior (vs combined3)} & 0.992 & 1.282 & F\\
+\end{longtable}}
