@@ -1,6 +1,11 @@
 """Checks: bin masses sum to 1, and features read only what Truepix can see. python nn/test_tpnn.py"""
 import os, sys
-import torch
+
+try:  # under pytest from the repo root, skip when PyTorch isn't installed; the codec's tests don't need it
+    import pytest
+    torch = pytest.importorskip("torch")
+except ImportError:  # run directly in the nn/ environment
+    import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tpnn
