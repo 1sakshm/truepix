@@ -1,0 +1,2 @@
+48 training images, 134.2 Mpx, device cpu
+config {"R": 2, "C": 2, "PR": 1, "PC": 1, "hidden": [64, 64], "K": 5, "norm": "act"} inputs [14, 31, 48] MACs [5952, 7040, 8128]
