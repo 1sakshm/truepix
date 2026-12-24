@@ -161,6 +161,9 @@ def run_jxl(path, effort):
         return {"bytes": out.stat().st_size, "enc": enc, "dec": dec, "exact": exact}
 
 
+VERIFY_PAQ = False  # --verify-paq: also decode, which doubles the time
+
+
 def run_paq(path, level="-8"):
     with tempfile.TemporaryDirectory() as t:
         src = Path(t) / ("in" + path.suffix)
@@ -169,7 +172,14 @@ def run_paq(path, level="-8"):
         sh(PAQ, level, src, Path(t) / "a", cwd=t)
         enc = time.perf_counter() - t0
         packed = next(Path(t).glob("a*"))
-        return {"bytes": packed.stat().st_size, "enc": enc, "dec": None, "exact": None}  # symmetric; decode ~= encode
+        if not VERIFY_PAQ:
+            return {"bytes": packed.stat().st_size, "enc": enc, "dec": None, "exact": None}  # symmetric; decode ~= encode
+        back = Path(t) / ("back" + path.suffix)
+        t0 = time.perf_counter()
+        sh(PAQ, "-d", packed, back, cwd=t)
+        dec = time.perf_counter() - t0
+        exact = back.exists() and back.read_bytes() == path.read_bytes()
+        return {"bytes": packed.stat().st_size, "enc": enc, "dec": dec, "exact": exact}
 
 
 RIVALS = {"jxl-e9": lambda p: run_jxl(p, 9), "jxl-e10": lambda p: run_jxl(p, 10), "paq8px-8": run_paq,
@@ -193,7 +203,9 @@ def cached(name, path):
     key = f"{name}-{tool_version(name)}-{sha(path)[:16]}"
     f = CACHE / f"{key}.json"
     if f.exists():
-        return json.loads(f.read_text())
+        r = json.loads(f.read_text())
+        if not (VERIFY_PAQ and name.startswith("paq8px") and r["exact"] is None):
+            return r
     r = RIVALS[name](path)
     if r["bytes"] < 1000:  # a failed run (killed, out of memory) leaves a stub; never cache it
         raise RuntimeError(f"{name} wrote only {r['bytes']} bytes for {path.name}")
@@ -259,5 +271,7 @@ if __name__ == "__main__":
     ap.add_argument("--skip", nargs="*", default=[])
     ap.add_argument("--only", nargs="*", default=[], choices=list(RIVALS), help="run just these rivals (implies --rivals)")
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
+    ap.add_argument("--verify-paq", action="store_true", help="decode paq8px's output too and compare it byte for byte")
     a = ap.parse_args()
+    VERIFY_PAQ = a.verify_paq
     {"setup": setup, "build": build, "lock": lock}.get(a.cmd, lambda: run(a.set, a.rivals, a.jobs, set(a.skip), set(a.only)))()
