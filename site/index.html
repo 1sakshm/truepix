@@ -392,6 +392,21 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
         <div class="towers" role="img" aria-label="16 bars, one per colour crop. Sorted from the smallest saving, or a loss in red, up to 2.58 percent."><i class="loss" style="--h:4.2%;--i:0" title="DIV2K 0833: paq8px smaller by 0.13"></i><i class="" style="--h:2.9%;--i:1" title="DIV2K 0827: 0.09% saved"></i><i class="" style="--h:12.1%;--i:2" title="DIV2K 0829: 0.36% saved"></i><i class="" style="--h:13.5%;--i:3" title="DIV2K 0840: 0.40% saved"></i><i class="" style="--h:14.2%;--i:4" title="DIV2K 0836: 0.43% saved"></i><i class="" style="--h:19.2%;--i:5" title="DIV2K 0838: 0.58% saved"></i><i class="" style="--h:26.7%;--i:6" title="DIV2K 0839: 0.80% saved"></i><i class="" style="--h:27.4%;--i:7" title="DIV2K 0830: 0.82% saved"></i><i class="" style="--h:36.6%;--i:8" title="DIV2K 0834: 1.10% saved"></i><i class="" style="--h:41.3%;--i:9" title="DIV2K 0831: 1.24% saved"></i><i class="" style="--h:44.6%;--i:10" title="DIV2K 0832: 1.34% saved"></i><i class="" style="--h:50.7%;--i:11" title="DIV2K 0826: 1.52% saved"></i><i class="" style="--h:51.9%;--i:12" title="DIV2K 0825: 1.56% saved"></i><i class="" style="--h:58.6%;--i:13" title="DIV2K 0835: 1.76% saved"></i><i class="" style="--h:61.5%;--i:14" title="DIV2K 0837: 1.84% saved"></i><i class="" style="--h:86.0%;--i:15" title="DIV2K 0828: 2.58% saved"></i></div>
       </div>
     </div>
+    <h3>Slow, and still 3 times faster than paq8px on colour</h3>
+    <p class="small">Seconds per megapixel on the same laptop, one file at a time; an 800&times;600 crop is 0.48 megapixels. Truepix Max codes the three colour planes on separate threads; paq8px uses one.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th scope="col">Codec</th><th scope="col">Grey encode</th><th scope="col">Colour encode</th><th scope="col">Colour decode</th><th scope="col">Grey size</th><th scope="col">Colour size</th></tr></thead>
+        <tbody>
+<tr class="ours"><th scope="row">Truepix Max</th><td>194</td><td>268</td><td>302</td><td>smallest</td><td>smallest</td></tr>
+<tr><th scope="row">paq8px -8L</th><td>403</td><td>1,282</td><td>&asymp; encode</td><td>+0.63%</td><td>+0.87%</td></tr>
+<tr><th scope="row">paq8px -8</th><td>240</td><td>899</td><td>&asymp; encode</td><td>+0.70%</td><td>+1.07%</td></tr>
+<tr><th scope="row">BMF -s</th><td>3.10</td><td>11</td><td>9.38</td><td>+3.39%</td><td>+6.44%</td></tr>
+<tr><th scope="row">JPEG XL e10</th><td>30</td><td>74</td><td>0.20</td><td>+8.01%</td><td>+12.35%</td></tr>
+<tr><th scope="row">WebP lossless</th><td>46</td><td>58</td><td>0.14</td><td>+14.30%</td><td>+23.49%</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </section>
 
