@@ -163,6 +163,7 @@ for key, value in {
     "@@FULL_COLOUR@@": full_table("colour"),
     "@@FULL_COUNT@@": str(len(set(DEV["groups"]["grey"]["codecs"]) | set(DEV["groups"]["colour"]["codecs"])) - 1),
     "@@MAX_GREY_TOWERS@@": grey_towers,
+    "@@MAX_WINS@@": f"{grey_wins + colour_wins} OF {grey_n + colour_n}",
     "@@MAX_GREY_WINS@@": f"{grey_wins} of {grey_n}",
     "@@MAX_GREY_BEST@@": f"{grey_saved[-1][0]:.2f}",
     "@@MAX_GREY_CLOSEST@@": f"{grey_saved[0][1]}, the gap was {grey_saved[0][0]:.2f}%",
