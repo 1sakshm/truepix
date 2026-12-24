@@ -372,6 +372,16 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
         <div class="towers" role="img" aria-label="16 bars, one per colour crop. Sorted from the smallest saving, or a loss in red, up to @@MAX_COLOUR_BEST@@ percent.">@@MAX_COLOUR_TOWERS@@</div>
       </div>
     </div>
+    <h3>Slow, and still 3 times faster than paq8px on colour</h3>
+    <p class="small">Seconds per megapixel on the same laptop, one file at a time; an 800&times;600 crop is 0.48 megapixels. Truepix Max codes the three colour planes on separate threads; paq8px uses one.</p>
+    <div class="scroll">
+      <table>
+        <thead><tr><th scope="col">Codec</th><th scope="col">Grey encode</th><th scope="col">Colour encode</th><th scope="col">Colour decode</th><th scope="col">Grey size</th><th scope="col">Colour size</th></tr></thead>
+        <tbody>
+@@MAX_SPEED@@
+        </tbody>
+      </table>
+    </div>
   </div>
 </section>
 

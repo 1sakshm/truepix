@@ -83,6 +83,27 @@ def max_towers(group, rival="paq8px-8", scale=3.0):
     return bars, wins, len(saved), saved
 
 
+def max_speed_rows(names=("truepix", "paq8px-8L", "paq8px-8", "bmf-s", "jxl-e10", "webp")):
+    """Encode and decode seconds per megapixel next to size, for grey and colour."""
+    groups = DEV["groups"]
+
+    def cell(group, name, key):
+        value = groups[group]["codecs"][name][key]
+        return "&asymp; encode" if value is None else f"{value:,.0f}" if value >= 10 else f"{value:.2f}"
+
+    def size(group, name):
+        codecs = groups[group]["codecs"]
+        return "smallest" if name == "truepix" else f"+{(codecs[name]['bytes'] / codecs['truepix']['bytes'] - 1) * 100:.2f}%"
+
+    rows = []
+    for name in names:
+        ours = ' class="ours"' if name == "truepix" else ""
+        rows.append(f'<tr{ours}><th scope="row">{SHORT[name]}</th><td>{cell("grey", name, "enc_s_per_mp")}</td>'
+                    f'<td>{cell("colour", name, "enc_s_per_mp")}</td><td>{cell("colour", name, "dec_s_per_mp")}</td>'
+                    f'<td>{size("grey", name)}</td><td>{size("colour", name)}</td></tr>')
+    return "\n".join(rows)
+
+
 def savings():
     lines = (PAPER / "data" / "savings.dat").read_text().split("\n")[1:]
     values = [(fields[1], float(fields[2])) for fields in map(str.split, filter(None, lines))]
@@ -121,6 +142,7 @@ for key, value in {
     "@@SPEED@@": speed_rows(),
     "@@WALL@@": wall(),
     "@@MAX_GREY@@": max_rows("grey"),
+    "@@MAX_SPEED@@": max_speed_rows(),
     "@@MAX_GREY_TOWERS@@": grey_towers,
     "@@MAX_GREY_WINS@@": f"{grey_wins} of {grey_n}",
     "@@MAX_GREY_BEST@@": f"{grey_saved[-1][0]:.2f}",
