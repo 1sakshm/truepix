@@ -75,7 +75,7 @@ There are two routes to small lossless photo files. Context-mixing (CM) compress
 
 Truepix began as a predictive CM codec~\cite{truepixnov}. In November it was \novJxlLo--\novJxlHi\% smaller than JPEG~XL~\cite{jpegxl} at effort~10 on three held-out DIV2K sets, while paq8px was \novPaqGrey\% (grey) and \novPaqColour\% (colour) smaller on its tuning crops. This paper describes how that gap was closed over \nCommits\ commits between 16 and 19 December 2026. Most of the gain came from three kinds of learning added to an online CM core: small networks trained while coding, starting values learned from photos, and a network trained offline on a GPU.
 
-\paragraph{Status of the results.} The work is in progress. On our 32 development crops, the current build's files are \devFullGreySave\% (grey) and \devFullColourSave\% (colour) smaller in total than those of paq8px~v218 at \texttt{-8}, and smaller on all 16 grey and \devFullColourWins\ of 16 colour crops. Those crops were used to tune every change, so the result is a development-set one. The validation and locked sets, LPCB, the stronger paq8px settings \texttt{-8L} and \texttt{-9L} and cmix are still pending (marked \pending{} in the text). We do not claim that Truepix is the strongest photo compressor, or that it beats cmix.
+\paragraph{Status of the results.} The work is in progress. On our 32 development crops, the current build's files are \devFullGreySave\% (grey) and \devFullColourSave\% (colour) smaller in total than those of paq8px~v218 at \texttt{-8}, and smaller on all 16 grey and \devFullColourWins\ of 16 colour crops. Those crops were used to tune every change, so the result is a development-set one. paq8px at its LSTM setting \texttt{-8L} is \paqEightLGreyVsTP\% and \paqEightLColourVsTP\% larger than the current build on the same crops. The validation and locked sets, LPCB, paq8px \texttt{-9L} and cmix are still pending (marked \pending{} in the text). We do not claim that Truepix is the strongest photo compressor, or that it beats cmix.
 
 \paragraph{Contributions.}
 \begin{itemize}\setlength\itemsep{1pt}\setlength\parskip{0pt}
@@ -109,7 +109,7 @@ Truepix (current build) & \lpcbTP & & \\
 \end{tabular}
 \end{table}
 
-Note that the LPCB entry for paq8px uses v216 at \texttt{-9L}, whereas all our development comparisons use v218 at \texttt{-8}. Our \texttt{-8L} and \texttt{-9L} runs on the development crops are pending (Table~\ref{tab:main}), so a dev result against \texttt{-8} does not place Truepix against the LPCB leader.
+Note that the LPCB entry for paq8px uses v216 at \texttt{-9L}, whereas all our development comparisons use v218 at \texttt{-8}. On the development crops \texttt{-8L} is only 0.07\% (grey) and 0.19\% (colour) smaller than \texttt{-8} (Table~\ref{tab:main}). Our \texttt{-9L} run, which needs 4.2~GB, is pending, so a dev result does not yet place Truepix against the LPCB leader.
 
 \paragraph{Predictive coding.} CALIC~\cite{calic} and JPEG-LS~\cite{jpegls} use context-modelled prediction errors. Adaptive least squares~\cite{edp} underlies TMW~\cite{tmw}, MRP~\cite{mrp} and Vanilc~\cite{vanilc}. FLIF~\cite{flif} and JPEG~XL~\cite{jpegxl} are practical standards.
 
@@ -224,7 +224,7 @@ Timing cannot affect the output, because each plane reads earlier planes only at
 
 \paragraph{Data and protocol.} \emph{Dev}: 16 colour and 16 grey $800\times600$ centre crops of DIV2K~\cite{div2k} validation images 0825--0840, the grey crop being the green channel (\devPixels\ pixels per group). Every design decision in this paper was taken on dev, so dev results are optimistic. Quick checks encoded the first 4 or 6 crops of each group, or all crops without decoding. Milestones were confirmed by full runs with decoding. \emph{Val}: DIV2K 0801--0824 at full size, seen in earlier work. It is used to check that crop gains hold on whole photos, never for tuning. \emph{Locked}: DIV2K 0889--0900, checksummed and never opened, to be scored once by a frozen build. \emph{Training}: DIV2K training images only, for all learned values. The scripts assert that no image numbered 0801--0900 is used.
 
-\paragraph{Rivals.} paq8px v218, pinned to its git commit, at \texttt{-8}. The \texttt{-8L} and \texttt{-9L} settings and cmix (also pinned to a commit) are in the benchmark script, but have not been run (\pending{}). The baseline comparison used JPEG~XL~0.11.1 at effort~10. All Truepix results in full runs were decoded and compared with the original.
+\paragraph{Rivals.} paq8px v218, pinned to its git commit, at \texttt{-8} and \texttt{-8L}. The \texttt{-9L} setting and cmix (also pinned to a commit) are in the benchmark script, but have not been run (\pending{}). The baseline comparison used JPEG~XL~0.11.1 at effort~10; the final comparison (Table~\ref{tab:codecs}) uses JPEG~XL~0.13 and 22 more codecs. All Truepix results in full runs were decoded and compared with the original.
 
 \paragraph{Hardware.} Full development runs up to combined3 used the benchmark script on Linux, and combined3 was reproduced under Windows. The current build's full run used the same script on the Windows laptop. There, paq8px \texttt{-8} was re-run on all 32 crops. Both machines gave identical totals (\paqGrey\ and \paqColour\ bytes). Later experiments ran on an AMD Ryzen~7 5800HS laptop, alongside other jobs, so timings are indicative. Offline training used its RTX~3050 Laptop GPU.
 
@@ -414,7 +414,7 @@ lossQ as a counter context & \lqCtxGrey & \lqCtxColour\\
 
 \paragraph{Subsets and priors.} The offline network has now been measured on all development crops, with decoding. The pretrained online networks were measured only on 6+6 crops, by encoding, in an earlier layout. Their gain in the current build is unknown.
 
-\paragraph{Rival settings.} paq8px was run at \texttt{-8}. Its \texttt{-8L} and \texttt{-9L} settings may be stronger, and \texttt{-9L} is the setting behind the LPCB lead. cmix was not measured. LPCB uses other photos, many larger than our crops.
+\paragraph{Rival settings.} paq8px was run at \texttt{-8} and \texttt{-8L}, and its output was not decoded. Its \texttt{-9L} setting may be stronger, and it is the setting behind the LPCB lead. cmix was not measured. LPCB uses other photos, many larger than our crops.
 
 \paragraph{Training data.} The offline network was trained on DIV2K training photos and scored on DIV2K validation crops: the same source, camera mix and processing. On other photo collections, including LPCB, its gain may be smaller.
 
