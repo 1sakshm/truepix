@@ -291,6 +291,17 @@ Offline network (\texttt{base30}) & 4+4 & no & $-$\offGreyGain & $-$\offColourGa
 \end{tabular}
 \end{table}
 
+\subsection{Against every codec we could run}
+
+Table~\ref{tab:codecs} adds 23 other codecs, run on the same laptop with the harness in \texttt{benchmarks/codecs.py}: specialist image codecs (BMF, EMMA, GraLIC, MRP, NBLI, LEA and others), the standard formats (JPEG~XL~0.13, WebP~1.6, AVIF, JPEG~2000, JPEG-LS, PNG via oxipng, QOI) and general-purpose compressors. Each file was coded on its own, and every output except paq8px's was decoded and compared with the original. The current build is the smallest in both groups. paq8px at \texttt{-8L} is \paqEightLGreyVsTP\% (grey) and \paqEightLColourVsTP\% (colour) larger, so its LSTM model gains only 0.07\% and 0.19\% over \texttt{-8} on these crops. The best non-CM codec, BMF at \texttt{-s}, is 3.39\% and 6.44\% larger, and JPEG~XL at effort~10 is 8.01\% and 12.35\% larger. GraLIC~1.11's grey mode decoded 5 of the 16 grey crops wrongly, so its grey size is shown in brackets and not ranked.
+
+\begin{table}[t]
+\centering\scriptsize
+\caption{The current build against 25 other codec settings on the development crops. vs TP: larger than Truepix by this \%. Encoding time is for colour, or grey for grey-only codecs, in seconds per megapixel on a Ryzen~7 5800HS; Truepix uses up to three threads on colour, most others one. paq8px was not decoded. Development-set results, not held out.}
+\label{tab:codecs}
+\resizebox{\columnwidth}{!}{\input{codecs}}
+\end{table}
+
 \subsection{Where the gains came from}
 
 Figure~\ref{fig:ablation} lists the largest single changes. Two stand out, both forms of learned modelling: the online networks (\nnGreyGain\% grey, \nnColourGain\% colour) and the offline network (\offGreyGain\% and \offColourGain\% on its subset). Learned starting values for the mixers come next. Colour gained most from modelling colour differences: distributions scaled by each predictor's own errors, colour slopes and least squares on colour differences are the largest colour-only gains. Appendix~\ref{app:log} lists every measured step.
