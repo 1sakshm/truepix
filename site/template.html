@@ -184,6 +184,16 @@ p { max-width: 40em; margin: 0 0 14px; }
 .towers i:hover { background: var(--tomato); }
 .armed .towers i { transform: scaleY(0); }
 
+.max { background: var(--ink); color: var(--bone); }
+.max .rank { border-top-color: var(--bone); }
+.max .rank-bar { background: var(--bone); }
+.max .rank.ours .rank-bar { background: var(--tomato); }
+.max .tag { color: var(--sun); }
+.max-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.max-groups h3 { margin-top: 28px; }
+.max-groups .ranks { margin-top: 0; }
+.max-groups .rank { grid-template-columns: 130px minmax(0, 1fr) 54px 72px; }
+
 .scroll { overflow-x: auto; margin-top: 16px; }
 table { width: 100%; min-width: 480px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 12px 10px 0; border-top: 2px solid currentColor; text-align: right; font-weight: 400; }
@@ -247,6 +257,8 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
   .lanes, .out { grid-template-columns: minmax(0, 1fr); }
   .wall-sets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .limits ul { grid-template-columns: minmax(0, 1fr); }
+  .max-groups { grid-template-columns: minmax(0, 1fr); }
+  .max-groups .rank { grid-template-columns: minmax(0, 1fr) 54px 72px; }
   .towers { height: 170px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -323,6 +335,28 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
       </table>
     </div>
     <p class="small" style="margin-top:12px">Only the last row used the final build. The first two ran on earlier versions.</p>
+  </div>
+</section>
+
+<section class="field max" id="max">
+  <div class="inner" data-arm>
+    <span class="tag">Truepix Max, on the 32 crops it was developed on</span>
+    <h2>Smaller than paq8px</h2>
+    <p>Truepix Max adds a neural network trained offline on photos to the same design. It came out smaller than paq8px, the leader of the Lossless Photo Compression Benchmark, and than every other codec we could run. Bits per sample, so shorter wins. Every Truepix Max file decoded back exactly.</p>
+    <div class="max-groups">
+      <div>
+        <h3>Grey, 16 crops</h3>
+        <ul class="ranks">
+@@MAX_GREY@@
+        </ul>
+      </div>
+      <div>
+        <h3>Colour, 16 crops</h3>
+        <ul class="ranks">
+@@MAX_COLOUR@@
+        </ul>
+      </div>
+    </div>
   </div>
 </section>
 

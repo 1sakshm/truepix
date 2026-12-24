@@ -184,6 +184,16 @@ p { max-width: 40em; margin: 0 0 14px; }
 .towers i:hover { background: var(--tomato); }
 .armed .towers i { transform: scaleY(0); }
 
+.max { background: var(--ink); color: var(--bone); }
+.max .rank { border-top-color: var(--bone); }
+.max .rank-bar { background: var(--bone); }
+.max .rank.ours .rank-bar { background: var(--tomato); }
+.max .tag { color: var(--sun); }
+.max-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.max-groups h3 { margin-top: 28px; }
+.max-groups .ranks { margin-top: 0; }
+.max-groups .rank { grid-template-columns: 130px minmax(0, 1fr) 54px 72px; }
+
 .scroll { overflow-x: auto; margin-top: 16px; }
 table { width: 100%; min-width: 480px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 12px 10px 0; border-top: 2px solid currentColor; text-align: right; font-weight: 400; }
@@ -247,6 +257,8 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
   .lanes, .out { grid-template-columns: minmax(0, 1fr); }
   .wall-sets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .limits ul { grid-template-columns: minmax(0, 1fr); }
+  .max-groups { grid-template-columns: minmax(0, 1fr); }
+  .max-groups .rank { grid-template-columns: minmax(0, 1fr) 54px 72px; }
   .towers { height: 170px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -328,6 +340,43 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
       </table>
     </div>
     <p class="small" style="margin-top:12px">Only the last row used the final build. The first two ran on earlier versions.</p>
+  </div>
+</section>
+
+<section class="field max" id="max">
+  <div class="inner" data-arm>
+    <span class="tag">Truepix Max, on the 32 crops it was developed on</span>
+    <h2>Smaller than paq8px</h2>
+    <p>Truepix Max adds a neural network trained offline on photos to the same design. It came out smaller than paq8px, the leader of the Lossless Photo Compression Benchmark, and than every other codec we could run. Bits per sample, so shorter wins. Every Truepix Max file decoded back exactly.</p>
+    <div class="max-groups">
+      <div>
+        <h3>Grey, 16 crops</h3>
+        <ul class="ranks">
+<li class="rank ours" style="--w:81.9%;--i:0"><span class="rank-name">Truepix Max</span><span class="rank-bar"></span><span class="rank-bpp">3.851</span><span class="rank-note">smallest</span></li>
+<li class="rank" style="--w:82.4%;--i:1"><span class="rank-name">paq8px -8L</span><span class="rank-bar"></span><span class="rank-bpp">3.875</span><span class="rank-note">+0.63%</span></li>
+<li class="rank" style="--w:82.4%;--i:2"><span class="rank-name">paq8px -8</span><span class="rank-bar"></span><span class="rank-bpp">3.878</span><span class="rank-note">+0.70%</span></li>
+<li class="rank" style="--w:84.6%;--i:3"><span class="rank-name">BMF -s</span><span class="rank-bar"></span><span class="rank-bpp">3.981</span><span class="rank-note">+3.39%</span></li>
+<li class="rank" style="--w:85.3%;--i:4"><span class="rank-name">MRP</span><span class="rank-bar"></span><span class="rank-bpp">4.012</span><span class="rank-note">+4.20%</span></li>
+<li class="rank" style="--w:88.4%;--i:5"><span class="rank-name">JPEG XL e10</span><span class="rank-bar"></span><span class="rank-bpp">4.159</span><span class="rank-note">+8.01%</span></li>
+<li class="rank" style="--w:93.6%;--i:6"><span class="rank-name">WebP lossless</span><span class="rank-bar"></span><span class="rank-bpp">4.401</span><span class="rank-note">+14.30%</span></li>
+<li class="rank" style="--w:100.0%;--i:7"><span class="rank-name">PNG (oxipng)</span><span class="rank-bar"></span><span class="rank-bpp">4.704</span><span class="rank-note">+22.15%</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Colour, 16 crops</h3>
+        <ul class="ranks">
+<li class="rank ours" style="--w:60.3%;--i:0"><span class="rank-name">Truepix Max</span><span class="rank-bar"></span><span class="rank-bpp">2.622</span><span class="rank-note">smallest</span></li>
+<li class="rank" style="--w:60.8%;--i:1"><span class="rank-name">paq8px -8L</span><span class="rank-bar"></span><span class="rank-bpp">2.645</span><span class="rank-note">+0.87%</span></li>
+<li class="rank" style="--w:61.0%;--i:2"><span class="rank-name">paq8px -8</span><span class="rank-bar"></span><span class="rank-bpp">2.650</span><span class="rank-note">+1.07%</span></li>
+<li class="rank" style="--w:64.2%;--i:3"><span class="rank-name">BMF -s</span><span class="rank-bar"></span><span class="rank-bpp">2.791</span><span class="rank-note">+6.44%</span></li>
+<li class="rank" style="--w:64.7%;--i:4"><span class="rank-name">EMMA</span><span class="rank-bar"></span><span class="rank-bpp">2.811</span><span class="rank-note">+7.20%</span></li>
+<li class="rank" style="--w:65.9%;--i:5"><span class="rank-name">GraLIC</span><span class="rank-bar"></span><span class="rank-bpp">2.864</span><span class="rank-note">+9.25%</span></li>
+<li class="rank" style="--w:67.8%;--i:6"><span class="rank-name">JPEG XL e10</span><span class="rank-bar"></span><span class="rank-bpp">2.946</span><span class="rank-note">+12.35%</span></li>
+<li class="rank" style="--w:74.5%;--i:7"><span class="rank-name">WebP lossless</span><span class="rank-bar"></span><span class="rank-bpp">3.238</span><span class="rank-note">+23.49%</span></li>
+<li class="rank" style="--w:100.0%;--i:8"><span class="rank-name">PNG (oxipng)</span><span class="rank-bar"></span><span class="rank-bpp">4.347</span><span class="rank-note">+65.78%</span></li>
+        </ul>
+      </div>
+    </div>
   </div>
 </section>
 
