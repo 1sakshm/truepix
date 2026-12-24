@@ -34,9 +34,10 @@ def test_round_trip_keeps_every_pixel(tmp_path, channels):
 
 def test_files_match_the_scored_build(tmp_path):
     # Speed changes must not move a single byte, or the published results stop describing the codec.
-    # Pinned to TPX2 (one stream per plane, planes coded in parallel); TPX1 was the paper's build.
+    # Pinned to Truepix Max, build f21fb10b, the build behind benchmarks/results/codecs-dev.json.
+    # TPX1 was the fast build's (paper/paper.pdf).
     truepix.compress_pixels(photo(64, 48, 3), tmp_path / "a.tpix")
-    assert hashlib.sha256((tmp_path / "a.tpix").read_bytes()).hexdigest() == "5b3e44f610ec3bfe7500da7f89379a14dc4a6670dcb7bce106966081c8cfb04c"
+    assert hashlib.sha256((tmp_path / "a.tpix").read_bytes()).hexdigest() == "ea87c773753288a3f4ea5dbe0091c6faa3d9fcc4fa34d960aee61157f79012cb"
 
 
 def save_jpeg(path, **options):
