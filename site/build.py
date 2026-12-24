@@ -1,11 +1,24 @@
 """Build the Truepix website from the paper's data, so its charts match the results."""
 
+import json
 import shutil
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).parent
 PAPER = HERE.parent / "paper"
+DEV = json.loads((HERE.parent / "benchmarks" / "results" / "codecs-dev.json").read_text(encoding="utf-8"))
+
+# Truepix Max on the dev crops: the rows the site shows, in the names it uses.
+SHORT = {
+    "truepix": "Truepix Max", "paq8px-8L": "paq8px -8L", "paq8px-8": "paq8px -8", "bmf-s": "BMF -s",
+    "mrp": "MRP", "emma": "EMMA", "gralic": "GraLIC", "jxl-e10": "JPEG XL e10", "webp": "WebP lossless",
+    "png": "PNG (oxipng)",
+}
+MAX_ROWS = {
+    "grey": ["truepix", "paq8px-8L", "paq8px-8", "bmf-s", "mrp", "jxl-e10", "webp", "png"],  # GraLIC's grey decode is wrong
+    "colour": ["truepix", "paq8px-8L", "paq8px-8", "bmf-s", "emma", "gralic", "jxl-e10", "webp", "png"],
+}
 
 # Set C, the final test: bits per pixel and how much larger each rival's total was.
 METHODS = [
@@ -36,6 +49,22 @@ def method_rows():
         rows.append(
             f'<li class="rank{ours}" style="--w:{bpp / top * 100:.1f}%;--i:{index}"><span class="rank-name">{name}</span>'
             f'<span class="rank-bar"></span><span class="rank-bpp">{bpp:.3f}</span><span class="rank-note">{note}</span></li>'
+        )
+    return "\n".join(rows)
+
+
+def max_rows(group):
+    codecs = DEV["groups"][group]["codecs"]
+    shown = [(name, codecs[name]) for name in MAX_ROWS[group]]
+    top = max(c["bpsp"] for _, c in shown)
+    base = codecs["truepix"]["bytes"]
+    rows = []
+    for index, (name, c) in enumerate(shown):
+        ours = " ours" if name == "truepix" else ""
+        note = "smallest" if name == "truepix" else f"+{(c['bytes'] / base - 1) * 100:.2f}%"
+        rows.append(
+            f'<li class="rank{ours}" style="--w:{c["bpsp"] / top * 100:.1f}%;--i:{index}"><span class="rank-name">{SHORT[name]}</span>'
+            f'<span class="rank-bar"></span><span class="rank-bpp">{c["bpsp"]:.3f}</span><span class="rank-note">{note}</span></li>'
         )
     return "\n".join(rows)
 
@@ -75,6 +104,8 @@ for key, value in {
     "@@HIGH@@": f"{values[-1][1]:.2f}",
     "@@SPEED@@": speed_rows(),
     "@@WALL@@": wall(),
+    "@@MAX_GREY@@": max_rows("grey"),
+    "@@MAX_COLOUR@@": max_rows("colour"),
     "@@BUILDS@@": ", ".join(BUILDS),
     "@@MARK@@": (HERE / "logo.svg").read_text(encoding="utf-8").strip().replace(' role="img" aria-label="Truepix"', ' aria-hidden="true"'),
 }.items():
