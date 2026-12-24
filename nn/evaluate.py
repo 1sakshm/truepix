@@ -10,7 +10,8 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tpnn
 
-DEV = "D:/Downloads/truepix-bench/images/dev"
+BENCH = os.environ.get("TRUEPIX_BENCH", os.path.join(os.path.expanduser("~"), "truepix-bench"))
+DEV = os.path.join(BENCH, "images", "dev")
 
 
 @torch.no_grad()
