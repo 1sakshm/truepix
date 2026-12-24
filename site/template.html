@@ -251,7 +251,8 @@ tr.ours th, tr.ours td { font-weight: 700; }
 
 .use { background: var(--tomato); }
 pre { overflow-x: auto; margin: 16px 0; padding: 16px; background: var(--ink); color: var(--sun); font: 400 0.8125rem/1.8 var(--data); }
-.use .button { margin-top: 8px; }
+.use .button { margin-top: 8px; margin-right: 8px; }
+.use code { font: 400 0.875em var(--data); }
 footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.75rem var(--data); }
 
 @media (max-width: 820px) {
@@ -540,13 +541,15 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
 <section class="field use" id="use">
   <div class="inner" data-arm>
     <h2>Use it</h2>
-    <p>Truepix is a C++ codec with a small Python command-line tool. The source is on <a href="https://github.com/1sakshm/truepix">GitHub</a>.</p>
+    <p>Truepix is a C++ codec with a small Python command-line tool. The source is on <a href="https://github.com/1sakshm/truepix">GitHub</a>, and builds Truepix Max by default. It reads its trained weights from two headers in the same folder.</p>
 <pre><code>g++ -std=c++17 -O3 -mavx2 -ffp-contract=off -static truepix-core.cpp -o truepix-core.exe
 
 uv run truepix compress photo.png --verify   # writes photo.tpix
 uv run truepix decompress photo.tpix         # writes photo.png
 uv run truepix compress photo.jpg            # the JPEG comes back byte for byte</code></pre>
-    <a class="button" href="paper.pdf">Read the paper (PDF)</a>
+    <p>For the fast build, the one this page runs, check out commit <code>60d6513</code> first. Files from one build can't be read by the other.</p>
+    <a class="button" href="paper-max.pdf">Truepix Max paper (PDF)</a>
+    <a class="button" href="paper.pdf">Fast build paper (PDF)</a>
   </div>
 </section>
 
