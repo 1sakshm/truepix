@@ -180,6 +180,7 @@ assert "@@" not in page
 
 (HERE / "index.html").write_text(page, encoding="utf-8")
 shutil.copyfile(PAPER / "paper.pdf", HERE / "paper.pdf")
+shutil.copyfile(PAPER / "hybrid" / "paper.pdf", HERE / "paper-max.pdf")
 shutil.copyfile(HERE.parent / "benchmarks" / "results" / "codecs-dev.png", HERE / "codecs-dev.png")
 
 if len(sys.argv) > 1:  # A copy without the document tags, which the Artifact tool adds itself.
