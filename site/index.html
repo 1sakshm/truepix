@@ -193,6 +193,9 @@ p { max-width: 40em; margin: 0 0 14px; }
 .max-groups h3 { margin-top: 28px; }
 .max-groups .ranks { margin-top: 0; }
 .max-groups .rank { grid-template-columns: 130px minmax(0, 1fr) 54px 72px; }
+.max .towers { height: 180px; border-bottom-color: var(--bone); }
+.max .towers i { background: var(--bone); }
+.max .towers i.loss { background: var(--tomato); }
 
 .scroll { overflow-x: auto; margin-top: 16px; }
 table { width: 100%; min-width: 480px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -375,6 +378,18 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
 <li class="rank" style="--w:74.5%;--i:7"><span class="rank-name">WebP lossless</span><span class="rank-bar"></span><span class="rank-bpp">3.238</span><span class="rank-note">+23.49%</span></li>
 <li class="rank" style="--w:100.0%;--i:8"><span class="rank-name">PNG (oxipng)</span><span class="rank-bar"></span><span class="rank-bpp">4.347</span><span class="rank-note">+65.78%</span></li>
         </ul>
+      </div>
+    </div>
+    <div class="max-groups">
+      <div>
+        <h3>Grey, crop by crop</h3>
+        <p class="small">Smaller than paq8px -8 on 16 of 16 crops, by up to 1.79%. On the closest, 0829, the gap was 0.01%.</p>
+        <div class="towers" role="img" aria-label="16 bars, one per grey crop, the saving against paq8px -8 sorted from smallest to largest."><i class="" style="--h:1.5%;--i:0" title="DIV2K 0829: 0.01% saved"></i><i class="" style="--h:7.4%;--i:1" title="DIV2K 0827: 0.22% saved"></i><i class="" style="--h:8.6%;--i:2" title="DIV2K 0830: 0.26% saved"></i><i class="" style="--h:9.6%;--i:3" title="DIV2K 0835: 0.29% saved"></i><i class="" style="--h:12.7%;--i:4" title="DIV2K 0838: 0.38% saved"></i><i class="" style="--h:13.8%;--i:5" title="DIV2K 0839: 0.41% saved"></i><i class="" style="--h:14.4%;--i:6" title="DIV2K 0836: 0.43% saved"></i><i class="" style="--h:18.6%;--i:7" title="DIV2K 0833: 0.56% saved"></i><i class="" style="--h:25.6%;--i:8" title="DIV2K 0828: 0.77% saved"></i><i class="" style="--h:26.8%;--i:9" title="DIV2K 0826: 0.80% saved"></i><i class="" style="--h:29.8%;--i:10" title="DIV2K 0831: 0.89% saved"></i><i class="" style="--h:34.9%;--i:11" title="DIV2K 0840: 1.05% saved"></i><i class="" style="--h:35.6%;--i:12" title="DIV2K 0834: 1.07% saved"></i><i class="" style="--h:40.8%;--i:13" title="DIV2K 0832: 1.22% saved"></i><i class="" style="--h:55.2%;--i:14" title="DIV2K 0825: 1.66% saved"></i><i class="" style="--h:59.8%;--i:15" title="DIV2K 0837: 1.79% saved"></i></div>
+      </div>
+      <div>
+        <h3>Colour, crop by crop</h3>
+        <p class="small">Smaller than paq8px -8 on 15 of 16 crops, by up to 2.58%. On 0833, the red bar, paq8px was 0.13% smaller.</p>
+        <div class="towers" role="img" aria-label="16 bars, one per colour crop. Sorted from the smallest saving, or a loss in red, up to 2.58 percent."><i class="loss" style="--h:4.2%;--i:0" title="DIV2K 0833: paq8px smaller by 0.13"></i><i class="" style="--h:2.9%;--i:1" title="DIV2K 0827: 0.09% saved"></i><i class="" style="--h:12.1%;--i:2" title="DIV2K 0829: 0.36% saved"></i><i class="" style="--h:13.5%;--i:3" title="DIV2K 0840: 0.40% saved"></i><i class="" style="--h:14.2%;--i:4" title="DIV2K 0836: 0.43% saved"></i><i class="" style="--h:19.2%;--i:5" title="DIV2K 0838: 0.58% saved"></i><i class="" style="--h:26.7%;--i:6" title="DIV2K 0839: 0.80% saved"></i><i class="" style="--h:27.4%;--i:7" title="DIV2K 0830: 0.82% saved"></i><i class="" style="--h:36.6%;--i:8" title="DIV2K 0834: 1.10% saved"></i><i class="" style="--h:41.3%;--i:9" title="DIV2K 0831: 1.24% saved"></i><i class="" style="--h:44.6%;--i:10" title="DIV2K 0832: 1.34% saved"></i><i class="" style="--h:50.7%;--i:11" title="DIV2K 0826: 1.52% saved"></i><i class="" style="--h:51.9%;--i:12" title="DIV2K 0825: 1.56% saved"></i><i class="" style="--h:58.6%;--i:13" title="DIV2K 0835: 1.76% saved"></i><i class="" style="--h:61.5%;--i:14" title="DIV2K 0837: 1.84% saved"></i><i class="" style="--h:86.0%;--i:15" title="DIV2K 0828: 2.58% saved"></i></div>
       </div>
     </div>
   </div>

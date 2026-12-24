@@ -193,6 +193,9 @@ p { max-width: 40em; margin: 0 0 14px; }
 .max-groups h3 { margin-top: 28px; }
 .max-groups .ranks { margin-top: 0; }
 .max-groups .rank { grid-template-columns: 130px minmax(0, 1fr) 54px 72px; }
+.max .towers { height: 180px; border-bottom-color: var(--bone); }
+.max .towers i { background: var(--bone); }
+.max .towers i.loss { background: var(--tomato); }
 
 .scroll { overflow-x: auto; margin-top: 16px; }
 table { width: 100%; min-width: 480px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -355,6 +358,18 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
         <ul class="ranks">
 @@MAX_COLOUR@@
         </ul>
+      </div>
+    </div>
+    <div class="max-groups">
+      <div>
+        <h3>Grey, crop by crop</h3>
+        <p class="small">Smaller than paq8px -8 on @@MAX_GREY_WINS@@ crops, by up to @@MAX_GREY_BEST@@%. On the closest, @@MAX_GREY_CLOSEST@@.</p>
+        <div class="towers" role="img" aria-label="16 bars, one per grey crop, the saving against paq8px -8 sorted from smallest to largest.">@@MAX_GREY_TOWERS@@</div>
+      </div>
+      <div>
+        <h3>Colour, crop by crop</h3>
+        <p class="small">Smaller than paq8px -8 on @@MAX_COLOUR_WINS@@ crops, by up to @@MAX_COLOUR_BEST@@%. @@MAX_COLOUR_LOSS@@</p>
+        <div class="towers" role="img" aria-label="16 bars, one per colour crop. Sorted from the smallest saving, or a loss in red, up to @@MAX_COLOUR_BEST@@ percent.">@@MAX_COLOUR_TOWERS@@</div>
       </div>
     </div>
   </div>
