@@ -1,5 +1,6 @@
 """Truepix against every other lossless image codec we could run, with timing and a decode check.
 
+    uv run python benchmarks/codecs.py setup             # download the rival codecs (Windows builds)
     uv run python benchmarks/codecs.py run [CODEC ...]   # encode, time, decode and compare every dev crop
     uv run python benchmarks/codecs.py list              # the codecs and their command lines
 
@@ -17,6 +18,8 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.request
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +37,13 @@ WEBP = T / "webp" / "libwebp-1.6.0-windows-x64" / "bin"
 AVIF = T / "avif"
 OXI = T / "oxipng" / "oxipng-10.2.1-x86_64-pc-windows-msvc" / "oxipng.exe"
 CACHE = HOME / "cache_codecs"
+DOWNLOADS = {  # folder under tools/: release archive
+    "jxl": "https://github.com/libjxl/libjxl/releases/download/v0.13.0/jxl-x64-windows-static.zip",
+    "webp": "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0-windows-x64.zip",
+    "avif": "https://github.com/AOMediaCodec/libavif/releases/download/v1.4.2/windows-artifacts.zip",
+    "oxipng": "https://github.com/shssoichiro/oxipng/releases/download/v10.2.1/oxipng-10.2.1-x86_64-pc-windows-msvc.zip",
+}
+ICB_GIT = "https://github.com/WangXuan95/Image-Compression-Benchmark"
 WORK = HOME / "work_codecs"
 
 
@@ -158,6 +168,26 @@ def cmd_run(names):
                 print(name, path.name, run_one(name, path), flush=True)
 
 
+def cmd_setup():
+    """Fetch every rival into $TRUEPIX_BENCH/tools. JPEG 2000, QOI, xz, zstd and bzip2 come from the system."""
+    (T / "dl").mkdir(parents=True, exist_ok=True)
+    for folder, url in DOWNLOADS.items():
+        if (T / folder).exists():
+            continue
+        archive = T / "dl" / url.rsplit("/", 1)[1]
+        print("downloading", url)
+        urllib.request.urlretrieve(url, archive)
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(T / folder)
+    if not ICB.exists():
+        print("cloning", ICB_GIT, "(codec/ only)")
+        bench.sh("git", "clone", "-q", "--depth", "1", "--filter=blob:none", "--sparse", ICB_GIT, T / "icb")
+        bench.sh("git", "sparse-checkout", "set", "--no-cone", "/codec/*", cwd=T / "icb")
+    missing = [tool for tool in ("opj_compress", "ffmpeg", "xz", "zstd", "bzip2") if not shutil.which(tool)]
+    if missing:
+        print("not on PATH, those codecs will fail:", ", ".join(missing))
+
+
 def cmd_list():
     for name, cfg in CODECS.items():
         print(f"{name:8} {cfg['note']}\n         {' '.join(str(a) for a in cfg['enc'])}")
@@ -165,13 +195,13 @@ def cmd_list():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["run", "list"])
+    ap.add_argument("cmd", choices=["setup", "run", "list"])
     ap.add_argument("codecs", nargs="*")
     a = ap.parse_args()
     unknown = [n for n in a.codecs if n not in CODECS]
     if unknown:
         ap.error(f"unknown codecs: {unknown}; see 'list'")
-    {"run": lambda: cmd_run(a.codecs), "list": cmd_list}[a.cmd]()
+    {"setup": cmd_setup, "run": lambda: cmd_run(a.codecs), "list": cmd_list}[a.cmd]()
 
 
 if __name__ == "__main__":
