@@ -35,6 +35,23 @@ back until its code was frozen:
 It won on all 24 images. Two earlier test sets gave leads of 4.28% and 4.29%. That method and
 those results are in [`paper/paper.pdf`](paper/paper.pdf).
 
+## Against every codec we could run
+
+![Truepix Max against 25 other lossless codec settings on the 32 dev crops](benchmarks/results/codecs-dev.png)
+
+The full tables are in [`benchmarks/results/codecs-dev.md`](benchmarks/results/codecs-dev.md) and
+the raw numbers in [`codecs-dev.json`](benchmarks/results/codecs-dev.json). Every codec ran on the
+same laptop (AMD Ryzen 7 5800HS), one file at a time, and every output except paq8px's was decoded
+and compared pixel for pixel. Things to know when reading them:
+
+- GraLIC 1.11's grey mode decodes 5 of the 16 grey crops wrongly, so its grey size doesn't count.
+  Its colour mode is exact.
+- paq8px was only encoded; it decodes at about the same speed. `bench.py --verify-paq` checks it.
+- Truepix uses up to three threads on colour images, JPEG XL and AVIF use several, and most of the
+  others use one.
+- Not run: cmix, which needs about 24 GB of memory, and paq8px -9L, which needs 4.2 GB. On the
+  public LPCB table paq8px is about 2% smaller than cmix on photos.
+
 ## Usage
 
 Build the codec, then use the command-line tool:
