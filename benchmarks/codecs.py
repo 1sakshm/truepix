@@ -3,6 +3,7 @@
     uv run python benchmarks/codecs.py setup             # download the rival codecs (Windows builds)
     uv run python benchmarks/codecs.py run [CODEC ...]   # encode, time, decode and compare every dev crop
     uv run python benchmarks/codecs.py list              # the codecs and their command lines
+    uv run python benchmarks/codecs.py export --truepix SHA16   # totals and per-file results as JSON
 
 Each codec runs on one file at a time, so timings don't disturb each other. Results are cached
 per codec and file hash under $TRUEPIX_BENCH/cache_codecs, so an interrupted run resumes.
@@ -188,6 +189,62 @@ def cmd_setup():
         print("not on PATH, those codecs will fail:", ", ".join(missing))
 
 
+# bench.py measures these; their cache keys are name-version-filehash.
+BENCH_CODECS = {"truepix": "Truepix", "paq8px-8": "paq8px v218 -8", "paq8px-8L": "paq8px v218 -8L (LSTM)"}
+GROUPS = {"grey": (".pgm", 1), "colour": (".ppm", 3)}
+
+
+def bench_result(name, path, truepix_key):
+    key = f"truepix-{truepix_key}" if name == "truepix" else f"{name}-{bench.tool_version(name)}"
+    f = bench.CACHE / f"{key}-{sha16(path)}.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def result(name, path, truepix_key):
+    if name in BENCH_CODECS:
+        return bench_result(name, path, truepix_key)
+    f = CACHE / f"{name}-{sha16(path)}.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def summarise(truepix_key):
+    """Totals per group for every codec with a complete set; per-file sizes kept for the charts."""
+    out = {"set": "dev", "truepix": truepix_key, "groups": {}}
+    for group, (suffix, samples) in GROUPS.items():
+        files = [p for p in dev_files() if p.suffix == suffix]
+        megapixels = sum(Image.open(p).size[0] * Image.open(p).size[1] for p in files) / 1e6
+        rows = {}
+        for name in list(BENCH_CODECS) + list(CODECS):
+            if name in CODECS and not applies(name, files[0]):
+                continue
+            rs = [result(name, p, truepix_key) for p in files]
+            if any(r is None or "error" in r for r in rs):
+                continue
+            exact = [r.get("exact") for r in rs]
+            rows[name] = {
+                "label": BENCH_CODECS.get(name) or CODECS[name]["note"],
+                "bytes": sum(r["bytes"] for r in rs),
+                "bpsp": sum(r["bytes"] for r in rs) * 8 / (megapixels * 1e6 * samples),
+                "enc_s_per_mp": sum(r["enc"] for r in rs) / megapixels,
+                "dec_s_per_mp": None if any(r.get("dec") is None for r in rs) else sum(r["dec"] for r in rs) / megapixels,
+                "checked": None not in exact,
+                "wrong": sum(1 for e in exact if e is False),
+                "files": {p.stem: r["bytes"] for p, r in zip(files, rs)},
+            }
+        out["groups"][group] = {"files": len(files), "megapixels": megapixels,
+                                "codecs": dict(sorted(rows.items(), key=lambda kv: kv[1]["bytes"]))}
+    return out
+
+
+def cmd_export(truepix_key, path):
+    data = summarise(truepix_key)
+    text = json.dumps(data, indent=1)
+    if path:
+        Path(path).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+
+
 def cmd_list():
     for name, cfg in CODECS.items():
         print(f"{name:8} {cfg['note']}\n         {' '.join(str(a) for a in cfg['enc'])}")
@@ -195,13 +252,18 @@ def cmd_list():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["setup", "run", "list"])
+    ap.add_argument("cmd", choices=["setup", "run", "list", "export"])
+    ap.add_argument("--truepix", help="16-hex-digit hash of the Truepix build whose cached results to use")
+    ap.add_argument("--out", help="write the export here instead of printing it")
     ap.add_argument("codecs", nargs="*")
     a = ap.parse_args()
     unknown = [n for n in a.codecs if n not in CODECS]
     if unknown:
         ap.error(f"unknown codecs: {unknown}; see 'list'")
-    {"setup": cmd_setup, "run": lambda: cmd_run(a.codecs), "list": cmd_list}[a.cmd]()
+    if a.cmd == "export" and not a.truepix:
+        a.truepix = bench.sha(bench.CORE)[:16] if bench.CORE.exists() else ap.error("--truepix is needed: no built codec")
+    {"setup": cmd_setup, "run": lambda: cmd_run(a.codecs), "list": cmd_list,
+     "export": lambda: cmd_export(a.truepix, a.out)}[a.cmd]()
 
 
 if __name__ == "__main__":
