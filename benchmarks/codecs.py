@@ -4,6 +4,7 @@
     uv run python benchmarks/codecs.py run [CODEC ...]   # encode, time, decode and compare every dev crop
     uv run python benchmarks/codecs.py list              # the codecs and their command lines
     uv run python benchmarks/codecs.py export --truepix SHA16   # totals and per-file results as JSON
+    uv run python benchmarks/codecs.py table results/codecs-dev.json   # Markdown tables from an export
 
 Each codec runs on one file at a time, so timings don't disturb each other. Results are cached
 per codec and file hash under $TRUEPIX_BENCH/cache_codecs, so an interrupted run resumes.
@@ -245,6 +246,31 @@ def cmd_export(truepix_key, path):
         print(text)
 
 
+def seconds(x):
+    return "n/a" if x is None else f"{x:,.0f}" if x >= 10 else f"{x:.2f}"
+
+
+def markdown(data):
+    lines = []
+    for group, g in data["groups"].items():
+        base = g["codecs"]["truepix"]["bytes"]
+        lines += [f"### {group.capitalize()}: {g['files']} crops, {g['megapixels']:.2f} MP", "",
+                  "| # | Codec | Bytes | bpsp | vs Truepix | Encode s/MP | Decode s/MP | Exact |",
+                  "|---|---|---|---|---|---|---|---|"]
+        for rank, (name, c) in enumerate(g["codecs"].items(), 1):
+            vs = "" if name == "truepix" else f"{(c['bytes'] / base - 1) * 100:+.2f}%"
+            exact = "not checked" if not c["checked"] else "yes" if not c["wrong"] else f"**no, {c['wrong']} wrong**"
+            label = f"**{c['label']}**" if name == "truepix" else c["label"]
+            lines.append(f"| {rank} | {label} | {c['bytes']:,} | {c['bpsp']:.3f} | {vs} | "
+                         f"{seconds(c['enc_s_per_mp'])} | {seconds(c['dec_s_per_mp'])} | {exact} |")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def cmd_table(path):
+    print(markdown(json.loads(Path(path).read_text(encoding="utf-8"))))
+
+
 def cmd_list():
     for name, cfg in CODECS.items():
         print(f"{name:8} {cfg['note']}\n         {' '.join(str(a) for a in cfg['enc'])}")
@@ -252,14 +278,16 @@ def cmd_list():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["setup", "run", "list", "export"])
+    ap.add_argument("cmd", choices=["setup", "run", "list", "export", "table"])
     ap.add_argument("--truepix", help="16-hex-digit hash of the Truepix build whose cached results to use")
     ap.add_argument("--out", help="write the export here instead of printing it")
     ap.add_argument("codecs", nargs="*")
     a = ap.parse_args()
-    unknown = [n for n in a.codecs if n not in CODECS]
+    unknown = [n for n in a.codecs if n not in CODECS] if a.cmd == "run" else []
     if unknown:
         ap.error(f"unknown codecs: {unknown}; see 'list'")
+    if a.cmd == "table":
+        return cmd_table(a.codecs[0] if a.codecs else Path(__file__).parent / "results" / "codecs-dev.json")
     if a.cmd == "export" and not a.truepix:
         a.truepix = bench.sha(bench.CORE)[:16] if bench.CORE.exists() else ap.error("--truepix is needed: no built codec")
     {"setup": cmd_setup, "run": lambda: cmd_run(a.codecs), "list": cmd_list,
