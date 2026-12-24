@@ -1,18 +1,39 @@
 # Truepix
 
-A lossless image codec for archiving. Truepix files are smaller than JPEG XL at its highest
-effort, and the cost is slow decoding. Every pixel comes back exactly.
+A lossless image codec for archiving. Every pixel comes back exactly.
+
+This source is **Truepix Max**, the build that goes for the smallest file. On the 32 photo crops it
+was developed on, its files were smaller than paq8px's, the leader of the Lossless Photo Compression
+Benchmark, and than every other codec we could run:
+
+| Dev crops: 16 grey + 16 colour, DIV2K 0825-0840 | Grey, bits per pixel | Colour, bits per sample | Colour encode, s/MP |
+|---|---|---|---|
+| **Truepix Max** | **3.851** | **2.622** | 268 |
+| paq8px v218 -8L | 3.875 (+0.63%) | 2.645 (+0.87%) | 1,282 |
+| paq8px v218 -8 | 3.878 (+0.70%) | 2.650 (+1.07%) | 899 |
+| BMF 2.01 -s | 3.981 (+3.39%) | 2.791 (+6.44%) | 11 |
+| JPEG XL 0.13 -e 10 | 4.159 (+8.01%) | 2.946 (+12.35%) | 74 |
+| WebP 1.6 lossless | 4.401 (+14.30%) | 3.238 (+23.49%) | 58 |
+| PNG (oxipng -o max) | 4.704 (+22.15%) | 4.347 (+65.78%) | 4.5 |
+
+Truepix Max was smaller than paq8px -8 on all 16 grey crops and 15 of 16 colour crops, and every
+Truepix file decoded back exactly. These are the crops it was tuned on, so the lead still has to
+be confirmed on photos it has not seen. The method is in
+[`paper/hybrid/paper.pdf`](paper/hybrid/paper.pdf).
+
+The earlier, faster build (commit `60d6513`, the one the website runs) was tested on 24 photos kept
+back until its code was frozen:
 
 | Final test: 24 unseen DIV2K photos | Total size | Compared with Truepix |
 |---|---|---|
-| Truepix | 69.8 MB | |
+| Truepix (fast build) | 69.8 MB | |
 | JPEG XL effort 10 | | 3.62% larger |
 | FLIF | | 9.28% larger |
 | WebP lossless | | 16.48% larger |
 | PNG | | 58.22% larger |
 
-Truepix won on all 24 images. Two earlier test sets gave leads of 4.28% and 4.29%. The full
-method and results are in [`paper/paper.pdf`](paper/paper.pdf).
+It won on all 24 images. Two earlier test sets gave leads of 4.28% and 4.29%. That method and
+those results are in [`paper/paper.pdf`](paper/paper.pdf).
 
 ## Usage
 
