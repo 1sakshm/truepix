@@ -252,7 +252,7 @@ tr.ours th, tr.ours td { font-weight: 700; }
 .use { background: var(--tomato); }
 pre { overflow-x: auto; margin: 16px 0; padding: 16px; background: var(--ink); color: var(--sun); font: 400 0.8125rem/1.8 var(--data); }
 .use .button { margin-top: 8px; margin-right: 8px; }
-.use code { font: 400 0.875em var(--data); }
+.use code, .try code { font: 400 0.875em var(--data); }
 footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.75rem var(--data); }
 
 @media (max-width: 820px) {
@@ -557,7 +557,7 @@ footer { padding: 20px; background: var(--ink); color: var(--bone); font: 400 0.
   <div class="inner" data-arm>
     <span class="tag">Runs on your device. Nothing is uploaded.</span>
     <h2>Try it on your own image</h2>
-    <p>This is the real codec, compiled to WebAssembly, and it writes the same files as the desktop build. Drop an image to compress it and check the result, or drop a Truepix file to rebuild the original.</p>
+    <p>This is the real codec, compiled to WebAssembly: the fast build, which writes the same files as its desktop build (commit <code>60d6513</code>). Truepix Max would take minutes per photo here. Drop an image to compress it and check the result, or drop a Truepix file to rebuild the original.</p>
     <div class="drop" id="drop">
       <strong>Drop an image or a .tpix file</strong>
       <div class="choices">
@@ -626,7 +626,7 @@ uv run truepix compress photo.jpg            # the JPEG comes back byte for byte
   </div>
 </section>
 
-<footer>Truepix, 2026. The numbers here come from the results behind the paper.</footer>
+<footer>Truepix, 2026. The fast build's numbers come from the results behind its paper; Truepix Max's from benchmarks/results/codecs-dev.json in the source.</footer>
 
 <script>
 "use strict";
