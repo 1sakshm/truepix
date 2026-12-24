@@ -1,0 +1,7 @@
+48 training images x 2 variants, 268.3 Mpx on the GPU (0.81 GB), device NVIDIA GeForce RTX 3050 Laptop GPU
+config {"R": 3, "C": 3, "PR": 2, "PC": 2, "hidden": [256, 256, 256], "K": 5, "norm": "act"} inputs [26, 52, 78] MACs [141568, 148224, 154880] batch 131072
+peak GPU memory 2.32 GB
+step 500 0.7 min lr 1.13e-03 train bits G/R/B 3.6185 2.5175 2.4183
+step 1000 1.4 min lr 3.43e-05 train bits G/R/B 3.5059 2.2296 2.1258
+trained 1055 steps (0.14 G samples per plane) in 1.5 min
+DEV {"G": 4.02640253074556, "R": 2.331434527422208, "B": 2.277645818006167, "grey": 4.02640253074556, "rgb": 2.8784942920579786, "grey_bytes": 3865346.429515738, "rgb_bytes": 8290063.561126978, "vs_truepix_grey": 0.03529335669495892, "vs_truepix_rgb": 0.08383646943525869}
