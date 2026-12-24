@@ -26,7 +26,7 @@
 \newif\ifdevfull \devfulltrue                  % true once the full 32-crop dev run of the current build is in
 
 % ---------------------------------------------------------------- status line used in the abstract
-\newcommand{\resultstatus}{Development-set results only: the pretrained online networks in the new layout, paq8px \texttt{-8L}/\texttt{-9L}, the validation and locked sets, LPCB and cmix are pending}
+\newcommand{\resultstatus}{Development-set results only: the pretrained online networks in the new layout, paq8px \texttt{-9L}, the validation and locked sets, LPCB and cmix are pending}
 
 % ============================================================================
 % PENDING -- results not yet measured. Replace each \pending{...}.
@@ -44,14 +44,20 @@
 \newcommand{\devFullGreyGapNum}{-0.697}                        % numeric copy for the plot (only used if \devfulltrue)
 \newcommand{\devFullColourGapNum}{-1.054}
 % Rivals on the full dev set not yet run.
-\newcommand{\paqEightLGrey}{\pending{paq8px -8L grey}}
-\newcommand{\paqEightLColour}{\pending{paq8px -8L colour}}
+\newcommand{\paqEightLGrey}{3{,}719{,}872}      % benchmarks/results/codecs-dev.json, encode only
+\newcommand{\paqEightLColour}{7{,}616{,}411}
+\newcommand{\paqEightLGreyBpp}{3.875}
+\newcommand{\paqEightLColourBpsp}{2.645}
+\newcommand{\paqEightLGreyVsTP}{0.63}    % paq8px -8L larger than the current build by this %
+\newcommand{\paqEightLColourVsTP}{0.87}
 \newcommand{\paqNineLGrey}{\pending{paq8px -9L grey}}
 \newcommand{\paqNineLColour}{\pending{paq8px -9L colour}}
 \newcommand{\cmixDevGrey}{\pending{cmix grey}}
 \newcommand{\cmixDevColour}{\pending{cmix colour}}
-\newcommand{\jxlDevGrey}{\pending{JPEG XL e10 grey}}
-\newcommand{\jxlDevColour}{\pending{JPEG XL e10 colour}}
+\newcommand{\jxlDevGrey}{3{,}992{,}518}        % JPEG XL 0.13, -d 0 -e 10, decoded and checked
+\newcommand{\jxlDevColour}{8{,}483{,}209}
+\newcommand{\jxlDevGreyBpp}{4.159}
+\newcommand{\jxlDevColourBpsp}{2.946}
 % Validation (DIV2K 0801-0824, full size, seen before; checking only).
 \newcommand{\valTP}{\pending{val Truepix bytes}}
 \newcommand{\valPaq}{\pending{val paq8px bytes}}
