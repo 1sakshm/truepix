@@ -6,7 +6,7 @@
 {\footnotesize
 \setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{0.98}
 \begin{longtable}{@{}l l p{93mm} r r l@{}}
-\caption{Development log, 16--19 December 2026. Savings in \% against the commit before (or as stated), from the commit messages. Bold rows are full-dev milestones with absolute totals in Table~\ref{tab:main}.}\label{tab:devlog}\\
+\caption{Development log, 16--25 December 2026. Savings in \% against the commit before (or as stated), from the commit messages. Bold rows are full-dev milestones with absolute totals in Table~\ref{tab:main}.}\label{tab:devlog}\\
 \toprule
 Commit & Date & Change & Grey & Colour & Set\\
 \midrule
@@ -83,4 +83,7 @@ e706c40 & 17 Dec & Network sees the previous plane's errors right and below & --
 8727532 & 19 Dec & Offline network (\texttt{base30}) as six mixer inputs & 1.006 & 1.128 & S4\\
 5c35dfb & 19 Dec & \texttt{win4} offline network, prior regenerated (no-prior check) & 0.22 & -- & C1\\
 \textbf{6bd4d32} & 24 Dec & \textbf{Full dev run of 5c35dfb's codec, no online-network prior (vs combined3)} & 0.992 & 1.282 & F\\
+580982a & 24 Dec & 23 rival codecs (25 settings) timed and decode-checked; paq8px \texttt{-8L} 0.63\% / 0.87\% larger than Truepix & -- & -- & F\\
+bcbf769 & 24 Dec & Stale online-network prior removed: the default build is the measured build & -- & -- & C1\\
+cacee13 & 25 Dec & paq8px \texttt{-8} decoded on every crop: all 32 match byte for byte & -- & -- & F\\
 \end{longtable}}
