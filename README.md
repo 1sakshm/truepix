@@ -9,15 +9,17 @@ Benchmark, and than every other codec we could run:
 | Dev crops: 16 grey + 16 colour, DIV2K 0825-0840 | Grey, bits per pixel | Colour, bits per sample | Colour encode, s/MP |
 |---|---|---|---|
 | **Truepix Max** | **3.851** | **2.622** | 268 |
-| paq8px v218 -8L | 3.875 (+0.63%) | 2.645 (+0.87%) | 1,282 |
-| paq8px v218 -8 | 3.878 (+0.70%) | 2.650 (+1.07%) | 899 |
+| paq8px v218 -8L | 3.875 (+0.63%) | 2.645 (+0.87%) | 1,282* |
+| paq8px v218 -8 | 3.878 (+0.70%) | 2.650 (+1.07%) | 611 |
 | BMF 2.01 -s | 3.981 (+3.39%) | 2.791 (+6.44%) | 11 |
 | JPEG XL 0.13 -e 10 | 4.159 (+8.01%) | 2.946 (+12.35%) | 74 |
 | WebP 1.6 lossless | 4.401 (+14.30%) | 3.238 (+23.49%) | 58 |
 | PNG (oxipng -o max) | 4.704 (+22.15%) | 4.347 (+65.78%) | 4.5 |
 
+\* Timed while other jobs ran; the other times were taken with the laptop otherwise idle.
+
 Truepix Max was smaller than paq8px -8 on all 16 grey crops and 15 of 16 colour crops, and every
-Truepix file decoded back exactly. These are the crops it was tuned on, so the lead still has to
+Truepix file decoded back exactly, as did every paq8px -8 file. These are the crops it was tuned on, so the lead still has to
 be confirmed on photos it has not seen. The method is in
 [`paper/hybrid/paper.pdf`](paper/hybrid/paper.pdf).
 
@@ -46,7 +48,9 @@ and compared pixel for pixel. Things to know when reading them:
 
 - GraLIC 1.11's grey mode decodes 5 of the 16 grey crops wrongly, so its grey size doesn't count.
   Its colour mode is exact.
-- paq8px was only encoded; it decodes at about the same speed. `bench.py --verify-paq` checks it.
+- paq8px -8's files were decoded and matched on all 32 crops; it decodes at the speed it encodes.
+  The -8L files were only encoded. Times for paq8px -8 were taken on the idle laptop; most of
+  the others while other jobs ran.
 - Truepix uses up to three threads on colour images, JPEG XL and AVIF use several, and most of the
   others use one.
 - Not run: cmix, which needs about 24 GB of memory, and paq8px -9L, which needs 4.2 GB. On the
@@ -139,7 +143,9 @@ The page runs one worker per tile, so a 16-megapixel image takes about 7 minutes
 
 - **Speed:** Truepix Max is slow. On an 800×600 colour crop it takes about 2 minutes to encode
   and 2.5 to decode on an 8-core laptop (268 and 302 seconds per megapixel); grey crops take about
-  1.5 minutes each way. paq8px -8 took 899 seconds per megapixel on the same colour crops. Large
+  1.5 minutes each way. Alone on the idle laptop, paq8px -8 took 611 seconds per megapixel on colour
+  and 88 on grey, so it is about twice as fast as Truepix Max on grey and about 2.3 times slower on
+  colour, where Truepix Max uses three threads to its one. Large
   images are split into tiles across cores, which this build hasn't been timed on yet. The fast
   build (commit `60d6513`) encodes a 3-megapixel photo in about 12 seconds.
 - **Pixels only, unless the input is a JPEG:** PNG colour profiles and other metadata are not stored. A JPEG keeps everything, because the whole file comes back.
