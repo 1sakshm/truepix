@@ -100,7 +100,7 @@ def page(data):
 <span><i class="dot" style="background:#0d9488"></i>Specialist image codecs</span><span><i class="dot" style="background:#d97706"></i>Standard formats</span>
 <span><i class="dot" style="background:#9a9a9f"></i>General-purpose compressors</span></div>
 <div class="notes">
-<p><b>Exact</b>: decoded and compared pixel for pixel. paq8px was only encoded; its decode takes about as long as its encode.</p>
+<p><b>Exact</b>: decoded and compared pixel for pixel. paq8px -8L was only encoded. paq8px -8 was timed on the idle laptop, most others while other jobs ran.</p>
 <p>GraLIC's greyscale decoder outputs wrong pixels on 5 of 16 crops (its colour mode is exact).</p>
 <p>Truepix uses up to 3 threads for colour; JPEG XL and AVIF use several threads by default; most others use one.</p>
 <p>Truepix was tuned on these crops; validation on unseen photos is still to come.</p>
