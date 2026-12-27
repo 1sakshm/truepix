@@ -1,0 +1,153 @@
+% truepix.sty -- house style of the Truepix papers.
+% Palette shared with the explainer video (docs/superpowers/specs/2026-12-27-video-and-arxiv-design.md).
+% No blue, cyan, purple, violet or indigo anywhere: every colour below is warm or neutral.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{truepix}[2026/12/27 Truepix paper style]
+
+% ---------------------------------------------------------------- fonts (pdflatex, all in TeX Live / MiKTeX)
+\RequirePackage[T1]{fontenc}
+\RequirePackage{XCharter}
+\RequirePackage[xcharter,vvarbb]{newtxmath}
+\RequirePackage[varqu,scaled=0.95]{zi4}           % Inconsolata for code and flags
+\RequirePackage[protrusion=true,expansion=true,tracking=false]{microtype}
+
+% ---------------------------------------------------------------- colours
+\RequirePackage[table]{xcolor}
+\definecolor{tpbg}{HTML}{F4EFE6}      % paper
+\definecolor{tpink}{HTML}{1F1B16}     % ink
+\definecolor{tpaccent}{HTML}{C8553D}  % burnt orange: Truepix, the accent
+\definecolor{tpgood}{HTML}{5B7F5B}    % sage: exact / good
+\definecolor{tpbad}{HTML}{A23B2A}     % brick: error / bad
+\definecolor{tpochre}{HTML}{D9A441}   % ochre: secondary
+\definecolor{tpgrey}{HTML}{8C7B6B}    % warm grey: secondary
+% derived shades (mixes of the palette only)
+\colorlet{tplink}{tpaccent!80!tpink}  % hyperlinks
+\colorlet{tpochred}{tpochre!80!tpink} % ochre dark enough for thin lines and text
+\colorlet{tpgreyd}{tpgrey!75!tpink}   % warm grey dark enough for lines and text
+\colorlet{tprule}{tpgrey!45}          % hairlines and grids
+% fill tints used by every figure
+\colorlet{tpfillaccent}{tpaccent!15}
+\colorlet{tpfillgood}{tpgood!17}
+\colorlet{tpfillochre}{tpochre!22}
+\colorlet{tpfillgrey}{tpgrey!15}
+\colorlet{tpfillbg}{tpbg}
+\colorlet{tpfillpending}{tpochre!35}
+
+% ---------------------------------------------------------------- page, captions, tables
+\RequirePackage{booktabs}
+\RequirePackage{array}
+\RequirePackage{caption}
+\captionsetup{font={small,color=tpink},labelfont={bf,color=tpaccent},labelsep=period,skip=5pt}
+\captionsetup[table]{position=top}
+\setlength{\heavyrulewidth}{0.7pt}
+\setlength{\lightrulewidth}{0.4pt}
+\setlength{\cmidrulewidth}{0.4pt}
+\renewcommand{\arraystretch}{1.1}
+\arrayrulecolor{tpink}
+
+% ---------------------------------------------------------------- headings
+\RequirePackage{titlesec}
+\titleformat{\section}{\normalfont\large\bfseries\color{tpink}}{\textcolor{tpaccent}{\thesection}}{0.65em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries\color{tpink}}{\textcolor{tpaccent}{\thesubsection}}{0.6em}{}
+\titleformat{\paragraph}[runin]{\normalfont\normalsize\bfseries\color{tpink}}{}{0pt}{}
+\titlespacing*{\section}{0pt}{11pt plus 3pt minus 1pt}{4.5pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{8pt plus 2pt minus 1pt}{3pt plus 1pt}
+\titlespacing*{\paragraph}{0pt}{4pt plus 1.5pt minus 0.5pt}{0.5em}
+
+% ---------------------------------------------------------------- running head and foot
+\RequirePackage{fancyhdr}
+\newcommand{\tpshorttitle}{}
+\newcommand{\shorttitle}[1]{\renewcommand{\tpshorttitle}{#1}}
+\fancypagestyle{tp}{%
+  \fancyhf{}%
+  \fancyhead[L]{\footnotesize\color{tpgreyd}\tpshorttitle}%
+  \fancyhead[R]{\footnotesize\color{tpgreyd}\thepage}%
+  \renewcommand{\headrulewidth}{0.4pt}%
+  \renewcommand{\headrule}{{\color{tprule}\hrule height\headrulewidth width\headwidth}}%
+  \renewcommand{\footrulewidth}{0pt}}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\footnotesize\color{tpgreyd}\thepage}%
+  \renewcommand{\headrulewidth}{0pt}\renewcommand{\footrulewidth}{0pt}}
+\AtBeginDocument{\pagestyle{tp}}
+
+% ---------------------------------------------------------------- hyperlinks: no boxes, quiet colour
+\RequirePackage{url}
+\RequirePackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=tplink,citecolor=tplink,urlcolor=tplink,filecolor=tplink,
+  pdfborder={0 0 0},pdfcreator={pdflatex},bookmarksnumbered=true}
+\urlstyle{tt}
+
+% ---------------------------------------------------------------- title block
+% \title, \author, \date as usual; \affiliation{...}, \links{...}; then
+% \tpmaketitle{abstract text}  -- sets title and a full-width abstract above the two columns.
+\newcommand{\tpaffiliation}{}
+\newcommand{\affiliation}[1]{\renewcommand{\tpaffiliation}{#1}}
+\newcommand{\tplinks}{}
+\newcommand{\links}[1]{\renewcommand{\tplinks}{#1}}
+\newcommand{\tpaccentrule}{{\color{tpaccent}\rule{\linewidth}{0.6pt}}}
+\makeatletter
+\newcommand{\tpmaketitle}[1]{%
+  \twocolumn[{%
+    \thispagestyle{plain}%
+    \begin{center}
+      \vspace*{-6mm}%
+      {\LARGE\bfseries\color{tpink}\linespread{1.08}\selectfont\@title\par}%
+      \vspace{4.2mm}%
+      {\large\color{tpink}\@author\par}%
+      \vspace{0.8mm}%
+      {\normalsize\itshape\color{tpgreyd}\tpaffiliation\par}%
+      \vspace{1.6mm}%
+      {\small\color{tpgreyd}\tplinks\par}%
+      \vspace{0.6mm}%
+      {\small\color{tpgreyd}\@date\par}%
+    \end{center}
+    \vspace{2.4mm}%
+    \tpaccentrule\par\vspace{2.2mm}%
+    \begin{minipage}{\textwidth}
+      \small\setlength{\parindent}{0pt}%
+      {\color{tpaccent}\textbf{\textsc{Abstract}}}\enspace #1\par
+    \end{minipage}\par
+    \vspace{2.4mm}\tpaccentrule\par
+    \vspace{5mm}%
+  }]%
+  \hypersetup{pdftitle={\@title},pdfauthor={\@author}}%
+}
+\makeatother
+
+% ---------------------------------------------------------------- figures: TikZ and pgfplots
+\RequirePackage{tikz}
+\RequirePackage{pgfplots}
+\RequirePackage{pgfplotstable}
+\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
+\pgfplotsset{compat=1.18}
+\usepgfplotslibrary{groupplots}
+
+\pgfplotscreateplotcyclelist{truepix}{%
+  {tpaccent, line width=1pt, mark=*, mark size=1.5pt},
+  {tpgreyd, line width=1pt, mark=square*, mark size=1.4pt},
+  {tpgood, line width=1pt, mark=triangle*, mark size=1.7pt},
+  {tpochred, line width=1pt, mark=diamond*, mark size=1.7pt},
+  {tpbad, line width=1pt, mark=pentagon*, mark size=1.6pt}}
+\pgfplotsset{
+  every axis/.append style={
+    font=\footnotesize, cycle list name=truepix,
+    axis line style={tpink!65, line width=0.5pt}, tick style={tpink!65, line width=0.4pt},
+    major tick length=2pt, tick label style={font=\scriptsize, text=tpink},
+    label style={font=\footnotesize, text=tpink}, title style={font=\footnotesize, text=tpink},
+    grid style={tprule!60, line width=0.3pt},
+    legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.92, text opacity=1, text=tpink},
+    legend cell align=left},
+}
+% shared styles for the figures
+\tikzset{
+  tpline/.style={line width=0.55pt},
+  box/.style={draw=tpink!70, line width=0.5pt, rounded corners=2pt, fill=#1, align=center, font=\scriptsize, text=tpink, inner sep=3.2pt, minimum height=6.5mm},
+  box/.default=tpfillgrey,
+  flow/.style={-{Stealth[length=2mm]}, tpink!75, line width=0.55pt},
+  group/.style={draw=tpgrey!70, dashed, line width=0.45pt, rounded corners=3pt, inner sep=3pt},
+  cell/.style={draw=tpgrey!45, line width=0.3pt, fill=#1},
+  cell/.default=white,
+}
+
+\endinput

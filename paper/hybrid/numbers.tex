@@ -22,7 +22,7 @@
 
 % ---------------------------------------------------------------- the marker
 \newif\ifpendingverbose \pendingverbosefalse  % true: show what each placeholder stands for
-\newcommand{\pending}[1]{{\setlength{\fboxsep}{1pt}\ifpendingverbose\colorbox{softgold}{\textbf{[pending:~#1]}}\else\colorbox{softgold}{\textbf{[pending]}}\fi}}
+\newcommand{\pending}[1]{{\setlength{\fboxsep}{1pt}\ifpendingverbose\colorbox{tpfillpending}{\textbf{[pending:~#1]}}\else\colorbox{tpfillpending}{\textbf{[pending]}}\fi}}
 \newif\ifdevfull \devfulltrue                  % true once the full 32-crop dev run of the current build is in
 
 % ---------------------------------------------------------------- status line used in the abstract

@@ -1,73 +1,30 @@
 \documentclass[10pt,twocolumn]{article}
-\usepackage[a4paper,margin=18mm,columnsep=6.5mm]{geometry}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern}
-\usepackage{microtype}
-\usepackage{amsmath,amssymb}
-\usepackage{booktabs}
-\usepackage{array}
+\usepackage[a4paper,hmargin=18mm,top=21mm,bottom=19mm,headheight=12pt,headsep=3.5mm,columnsep=6.5mm]{geometry}
+\usepackage{amsmath}
+\usepackage{truepix}
 \usepackage{longtable}
-\usepackage{xcolor}
-\usepackage{tikz}
-\usepackage{pgfplots}
-\usepackage{pgfplotstable}
-\usepackage{caption}
-\usepackage{url}
-\usepackage[hidelinks]{hyperref}
-\usepackage{titlesec}
-\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
-\pgfplotsset{compat=1.18}
-\usepgfplotslibrary{groupplots}
-
-\definecolor{ink}{HTML}{1F2933}
-\definecolor{ours}{HTML}{0B6E4F}
-\definecolor{rival}{HTML}{C8553D}
-\definecolor{third}{HTML}{3D5A80}
-\definecolor{soft}{HTML}{E8EEF2}
-\definecolor{softgreen}{HTML}{DDEFE6}
-\definecolor{softred}{HTML}{F7E3DD}
-\definecolor{softblue}{HTML}{DFE7F2}
-\definecolor{softgold}{HTML}{F6EBCF}
-
-\captionsetup{font=small,labelfont=bf,skip=5pt}
-\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
-\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
-\titlespacing*{\section}{0pt}{10pt plus 2pt}{4pt}
-\titlespacing*{\subsection}{0pt}{7pt plus 2pt}{3pt}
 \setlength{\parskip}{0pt}
-\renewcommand{\arraystretch}{1.08}
 \raggedbottom
+
+% legacy colour names still used by the figures (palette only)
+\colorlet{ink}{tpink}\colorlet{ours}{tpgood}\colorlet{rival}{tpaccent}\colorlet{third}{tpochred}
+\colorlet{soft}{tpfillgrey}\colorlet{softgreen}{tpfillgood}\colorlet{softred}{tpfillaccent}
+\colorlet{softblue}{tpfillochre}\colorlet{softgold}{tpfillbg}
 
 \input{numbers}
 
-\pgfplotsset{
-  every axis/.append style={font=\footnotesize, tick style={ink!60}, axis line style={ink!60}, label style={font=\footnotesize}, legend style={font=\scriptsize, draw=none, fill=none}},
-}
-\tikzset{
-  box/.style={draw=ink!70, rounded corners=2pt, fill=#1, align=center, font=\scriptsize, inner sep=3.2pt, minimum height=6.5mm},
-  box/.default=soft,
-  flow/.style={-{Stealth[length=2mm]}, ink!75, line width=0.55pt},
-}
 \newcommand{\gap}[1]{$#1$}
 
-\title{\vspace{-8mm}\Large\bfseries Mixing What Was Learned Offline with What Is Learned Online:\\A Hybrid Context-Mixing Lossless Photo Codec\\with Bit-Exact Floating-Point Decoding}
-\author{Saksham\\[1pt]\normalsize The Truepix project}
-\date{December 2026 \quad(preliminary draft)}
+\title{Mixing What Was Learned Offline with What Is Learned Online:\texorpdfstring{\\}{ }A Hybrid Context-Mixing Lossless Photo Codec\texorpdfstring{\\}{ }with Bit-Exact Floating-Point Decoding}
+\shorttitle{Truepix: a hybrid context-mixing lossless photo codec}
+\author{Saksham}
+\affiliation{The Truepix project}
+\links{Code: \href{https://github.com/1sakshm/truepix}{\nolinkurl{github.com/1sakshm/truepix}}\quad\textperiodcentered\quad Site: \href{https://truepix.pages.dev}{\nolinkurl{truepix.pages.dev}}}
+\date{December 2026}
 
 \begin{document}
-\newcommand{\frontmatter}{%
-\maketitle
-\vspace{-7mm}
-\begin{center}
-\begin{minipage}{0.9\textwidth}
-\small
-\textbf{Abstract.}
-The smallest lossless photo files still come from context-mixing compressors such as paq8px and cmix, which learn everything while they code. Learned codecs instead train large networks offline. We describe Truepix, a codec that does both. Its core mixes online least squares, hashed counters and small networks trained while coding. A fixed network trained offline on photos adds its discretised logistic mixture as six further mixer inputs, and the online networks start from weights learned by coding training photos in a chain. All arithmetic is IEEE~754 floating point with fixed summation order, no fused multiply-add and our own $\exp$ and $\log$, so a file decodes exactly on any build that follows these rules. On 32 DIV2K development crops, Truepix was \baseGreyGap\% (grey) and \baseColourGap\% (colour) larger than paq8px~v218 at \texttt{-8} on 16 December. With the offline network, the current build's files are \devFullGreySave\% (grey) and \devFullColourSave\% (colour) smaller than paq8px's in total, and smaller on all 16 grey and \devFullColourWins\ of 16 colour crops. Every file decoded exactly. These crops were used for tuning, so this is a development-set result that still needs confirmation on the validation and locked sets. Pretrained online networks saved a further \niGreyGain\% and \niColourGain\% on subsets in an earlier layout and are not yet in the measured build. \textbf{Status: \resultstatus.}
-\end{minipage}
-\end{center}
-\vspace{4mm}
-}
-\twocolumn[\frontmatter]
+\tpmaketitle{%
+The smallest lossless photo files still come from context-mixing compressors such as paq8px and cmix, which learn everything while they code. Learned codecs instead train large networks offline. We describe Truepix, a codec that does both. Its core mixes online least squares, hashed counters and small networks trained while coding. A fixed network trained offline on photos adds its discretised logistic mixture as six further mixer inputs, and the online networks start from weights learned by coding training photos in a chain. All arithmetic is IEEE~754 floating point with fixed summation order, no fused multiply-add and our own $\exp$ and $\log$, so a file decodes exactly on any build that follows these rules. On 32 DIV2K development crops, Truepix was \baseGreyGap\% (grey) and \baseColourGap\% (colour) larger than paq8px~v218 at \texttt{-8} on 16 December. With the offline network, the current build's files are \devFullGreySave\% (grey) and \devFullColourSave\% (colour) smaller than paq8px's in total, and smaller on all 16 grey and \devFullColourWins\ of 16 colour crops. Every file decoded exactly. These crops were used for tuning, so this is a development-set result that still needs confirmation on the validation and locked sets. Pretrained online networks saved a further \niGreyGain\% and \niColourGain\% on subsets in an earlier layout and are not yet in the measured build. \textbf{Status: \resultstatus.}}
 
 \section{Introduction}
 
