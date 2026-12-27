@@ -6,11 +6,6 @@
 \setlength{\parskip}{0pt}
 \raggedbottom
 
-% legacy colour names still used by the figures (palette only)
-\colorlet{ink}{tpink}\colorlet{ours}{tpgood}\colorlet{rival}{tpaccent}\colorlet{third}{tpochred}
-\colorlet{soft}{tpfillgrey}\colorlet{softgreen}{tpfillgood}\colorlet{softred}{tpfillaccent}
-\colorlet{softblue}{tpfillochre}\colorlet{softgold}{tpfillbg}
-
 \input{numbers}
 
 \newcommand{\gap}[1]{$#1$}
@@ -83,7 +78,7 @@ Each sample is split into binary decisions around a rounded prediction $P$, the 
 \begin{figure*}[t]
 \centering
 \resizebox{0.92\textwidth}{!}{\input{fig-arch}}
-\caption{The hybrid codec. Every source of evidence becomes stretched probabilities for the current binary decision. Online parts (green, blue, grey) learn from each coded bit or sample. The offline network (red) is fixed.}
+\caption{The hybrid codec. Every source of evidence becomes stretched probabilities for the current binary decision. Online parts (sage, ochre, grey) learn from each coded bit or sample. The offline network (orange) is fixed.}
 \label{fig:arch}
 \end{figure*}
 
@@ -298,7 +293,7 @@ wide384 & 4,3 & $2\times384$ & \swMacs & \swG & \swRGB & \swVsG & \swVsC\\
 \begin{figure}[t]
 \centering
 \input{fig-offruns}
-\caption{Offline networks alone (blue) against combined3 (dashed) and paq8px \texttt{-8} (dotted) on the dev crops.}
+\caption{Offline networks alone (ochre) against combined3 (dashed) and paq8px \texttt{-8} (dotted) on the dev crops.}
 \label{fig:offruns}
 \end{figure}
 
