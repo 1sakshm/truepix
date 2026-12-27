@@ -2,12 +2,11 @@
 % numbers.tex -- every number quoted in paper.tex lives here.
 %
 % To update the paper with a new result, edit ONLY this file:
-%   1. find the macro (the pending ones are listed in the PENDING block below),
-%   3. if the result is a full dev run, also set \devfulltrue and fill the
+%   1. find the macro and replace its value,
+%   2. if the result is a full dev run, also set \devfulltrue and fill the
 %      numeric (no {,}) macros \devFullGreyGapNum / \devFullColourGapNum,
 %      which put the measured point on the timeline plot (Figure 4),
-%   4. rebuild: latexmk -pdf paper.tex   (in paper/hybrid).
-% Run  grep -n "\\pending" numbers.tex  to see what is still missing.
+%   3. rebuild: latexmk -pdf paper.tex   (in paper/hybrid).
 %
 % Sources (see paper.tex, Appendix A for the full list):
 %   commit messages on branch tp-off (git log origin/main..HEAD),
@@ -19,9 +18,6 @@
 % positive when Truepix is larger.
 % ============================================================================
 
-% ---------------------------------------------------------------- the marker
-\newif\ifpendingverbose \pendingverbosefalse  % true: show what each placeholder stands for
-\newcommand{\pending}[1]{{\setlength{\fboxsep}{1pt}\ifpendingverbose\colorbox{tpfillpending}{\textbf{[pending:~#1]}}\else\colorbox{tpfillpending}{\textbf{[pending]}}\fi}}
 \newif\ifdevfull \devfulltrue                  % true once the full 32-crop dev run of the current build is in
 
 % ---------------------------------------------------------------- status line used in the abstract
