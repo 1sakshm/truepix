@@ -10,8 +10,9 @@
   xlabel={Saving on the dev crops (\%)},
   xmajorgrids, major y tick style={draw=none},
   legend style={at={(0.98,0.04)}, anchor=south east, legend columns=1},
+  legend image code/.code={\fill[#1, draw=none] (0cm,-0.07cm) rectangle (0.3cm,0.07cm);},
   enlarge y limits=0.0,
-  nodes near coords={\pgfmathprintnumber[fixed,fixed zerofill,precision=2]{\pgfplotspointmeta}}, nodes near coords style={font=\tiny, text=tpink!80},
+  nodes near coords={\pgfmathprintnumber[fixed,fixed zerofill,precision=2]{\pgfplotspointmeta}}, nodes near coords align={horizontal}, nodes near coords style={font=\tiny, text=tpink!80, anchor=west, inner sep=1.5pt},
   point meta=explicit,
 ]
 \addplot[fill=tpgrey!85, draw=none, bar shift=2.4pt] table[x=g, y=y, meta=g] {\abtable};
