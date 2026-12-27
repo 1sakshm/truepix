@@ -2,13 +2,11 @@
 % numbers.tex -- every number quoted in paper.tex lives here.
 %
 % To update the paper with a new result, edit ONLY this file:
-%   1. find the macro (the pending ones are listed in the PENDING block below),
-%   2. replace  \pending{...}  by the measured value, e.g. 3{,}689{,}000,
-%   3. if the result is a full dev run, also set \devfulltrue and fill the
+%   1. find the macro and replace its value,
+%   2. if the result is a full dev run, also set \devfulltrue and fill the
 %      numeric (no {,}) macros \devFullGreyGapNum / \devFullColourGapNum,
 %      which put the measured point on the timeline plot (Figure 4),
-%   4. rebuild: latexmk -pdf paper.tex   (in paper/hybrid).
-% Run  grep -n "\\pending" numbers.tex  to see what is still missing.
+%   3. rebuild: latexmk -pdf paper.tex   (in paper/hybrid).
 %
 % Sources (see paper.tex, Appendix A for the full list):
 %   commit messages on branch tp-off (git log origin/main..HEAD),
@@ -20,16 +18,11 @@
 % positive when Truepix is larger.
 % ============================================================================
 
-% ---------------------------------------------------------------- the marker
-\newif\ifpendingverbose \pendingverbosefalse  % true: show what each placeholder stands for
-\newcommand{\pending}[1]{{\setlength{\fboxsep}{1pt}\ifpendingverbose\colorbox{softgold}{\textbf{[pending:~#1]}}\else\colorbox{softgold}{\textbf{[pending]}}\fi}}
 \newif\ifdevfull \devfulltrue                  % true once the full 32-crop dev run of the current build is in
 
 % ---------------------------------------------------------------- status line used in the abstract
-\newcommand{\resultstatus}{Development-set results only: the pretrained online networks in the new layout, paq8px \texttt{-9L}, the validation and locked sets, LPCB and cmix are pending}
 
 % ============================================================================
-% PENDING -- results not yet measured. Replace each \pending{...}.
 % ============================================================================
 % Full 32-crop dev run of the current build (5c35dfb or later), with decoding.
 \newcommand{\devFullGrey}{3{,}696{,}533}
@@ -50,35 +43,18 @@
 \newcommand{\paqEightLColourBpsp}{2.645}
 \newcommand{\paqEightLGreyVsTP}{0.63}    % paq8px -8L larger than the current build by this %
 \newcommand{\paqEightLColourVsTP}{0.87}
-\newcommand{\paqNineLGrey}{\pending{paq8px -9L grey}}
-\newcommand{\paqNineLColour}{\pending{paq8px -9L colour}}
-\newcommand{\cmixDevGrey}{\pending{cmix grey}}
-\newcommand{\cmixDevColour}{\pending{cmix colour}}
 \newcommand{\jxlDevGrey}{3{,}992{,}518}        % JPEG XL 0.13, -d 0 -e 10, decoded and checked
 \newcommand{\jxlDevColour}{8{,}483{,}209}
 \newcommand{\jxlDevGreyBpp}{4.159}
 \newcommand{\jxlDevColourBpsp}{2.946}
-% Validation (DIV2K 0801-0824, full size, seen before; checking only).
-\newcommand{\valTP}{\pending{val Truepix bytes}}
-\newcommand{\valPaq}{\pending{val paq8px bytes}}
-\newcommand{\valGap}{\pending{val gap}}
-\newcommand{\valWins}{\pending{val wins}}
-\newcommand{\valJxlGain}{\pending{val JPEG XL e10 larger by}}
+% Validation (DIV2K 0801-0824, full size, colour, seen before; never used for tuning).
+% Truepix Max (current build) against paq8px v218 -8, all 24 photos, with decoding.
 % Locked set (DIV2K 0889-0900, never opened; scored once by a frozen build).
-\newcommand{\lockTP}{\pending{locked Truepix bytes}}
-\newcommand{\lockPaq}{\pending{locked paq8px bytes}}
-\newcommand{\lockGap}{\pending{locked gap}}
-\newcommand{\lockWins}{\pending{locked wins}}
-\newcommand{\lockJxlGain}{\pending{locked JPEG XL e10 larger by}}
 % LPCB.
-\newcommand{\lpcbTP}{\pending{LPCB Truepix bytes}}
-\newcommand{\lpcbGap}{\pending{LPCB gap to paq8px v216}}
 % Speed, memory and portability of the current build.
 \newcommand{\curEncGrey}{193.6}
 \newcommand{\curEncColour}{268.3}
 \newcommand{\curDecColour}{302.0}
-\newcommand{\curMem}{\pending{peak MB}}
-\newcommand{\curXbuild}{\pending{cross-build check}}
 
 % ============================================================================
 % MEASURED -- fixed numbers with their sources.
@@ -357,6 +333,9 @@ i macs   minutes G      RGB    name
 \newcommand{\gtestVsBase}{2.0}
 % LLM+BPG against JPEG-XL in arXiv:2502.16163 Table 1: 1 - 2.29/2.79
 \newcommand{\litLlmVsJxl}{18}
+\newcommand{\curVsJxlColour}{11.0}      % 1 - 2.622/2.946, current build vs JPEG XL 0.13 e10, dev colour
+\newcommand{\curFullEstimate}{2.48}     % 2.79 x 2.622/2.946: litJxl scaled by the crop ratio, an extrapolation
+\newcommand{\devFullCheckBytes}{148{,}687}  % 0832.pgm, default build of the current source
 % bdd0b40 (16 Dec 16:39) to 60d0f95 (17 Dec 17:55)
 \newcommand{\devHours}{25}
 \newcommand{\baseValWins}{24}
@@ -391,3 +370,13 @@ i macs   minutes G      RGB    name
 \newcommand{\lossTP}{251{,}198}\newcommand{\lossPaq}{250{,}880}\newcommand{\lossPct}{0.13}
 \newcommand{\devFullColourLeast}{0.09}\newcommand{\devFullColourBest}{2.58}
 \newcommand{\paqEncColourHere}{898.9}     % paq8px -8 colour encode, s/MP, loaded laptop
+% Idle-laptop timings (26 Dec 2026), each codec alone. Truepix: off_full1.exe (build f21fb10b) on
+% 0825-0828 grey and colour, encode and decode, all exact. paq8px -8: bench.py --verify-paq, all 32 crops.
+\newcommand{\curEncGreyIdle}{192}
+\newcommand{\curDecGreyIdle}{195}
+\newcommand{\curEncColourIdle}{259}
+\newcommand{\curDecColourIdle}{229}
+\newcommand{\paqEncGreyIdle}{88}
+\newcommand{\paqDecGreyIdle}{89}
+\newcommand{\paqEncColourIdle}{611}
+\newcommand{\paqDecColourIdle}{607}

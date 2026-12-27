@@ -1,73 +1,25 @@
 \documentclass[10pt,twocolumn]{article}
-\usepackage[a4paper,margin=18mm,columnsep=6.5mm]{geometry}
-\usepackage[T1]{fontenc}
-\usepackage{lmodern}
-\usepackage{microtype}
-\usepackage{amsmath,amssymb}
-\usepackage{booktabs}
-\usepackage{array}
+\usepackage[a4paper,hmargin=18mm,top=21mm,bottom=19mm,headheight=12pt,headsep=3.5mm,columnsep=6.5mm]{geometry}
+\usepackage{amsmath}
+\usepackage{truepix}
 \usepackage{longtable}
-\usepackage{xcolor}
-\usepackage{tikz}
-\usepackage{pgfplots}
-\usepackage{pgfplotstable}
-\usepackage{caption}
-\usepackage{url}
-\usepackage[hidelinks]{hyperref}
-\usepackage{titlesec}
-\usetikzlibrary{arrows.meta,positioning,calc,fit,backgrounds}
-\pgfplotsset{compat=1.18}
-\usepgfplotslibrary{groupplots}
-
-\definecolor{ink}{HTML}{1F2933}
-\definecolor{ours}{HTML}{0B6E4F}
-\definecolor{rival}{HTML}{C8553D}
-\definecolor{third}{HTML}{3D5A80}
-\definecolor{soft}{HTML}{E8EEF2}
-\definecolor{softgreen}{HTML}{DDEFE6}
-\definecolor{softred}{HTML}{F7E3DD}
-\definecolor{softblue}{HTML}{DFE7F2}
-\definecolor{softgold}{HTML}{F6EBCF}
-
-\captionsetup{font=small,labelfont=bf,skip=5pt}
-\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
-\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
-\titlespacing*{\section}{0pt}{10pt plus 2pt}{4pt}
-\titlespacing*{\subsection}{0pt}{7pt plus 2pt}{3pt}
 \setlength{\parskip}{0pt}
-\renewcommand{\arraystretch}{1.08}
 \raggedbottom
 
 \input{numbers}
 
-\pgfplotsset{
-  every axis/.append style={font=\footnotesize, tick style={ink!60}, axis line style={ink!60}, label style={font=\footnotesize}, legend style={font=\scriptsize, draw=none, fill=none}},
-}
-\tikzset{
-  box/.style={draw=ink!70, rounded corners=2pt, fill=#1, align=center, font=\scriptsize, inner sep=3.2pt, minimum height=6.5mm},
-  box/.default=soft,
-  flow/.style={-{Stealth[length=2mm]}, ink!75, line width=0.55pt},
-}
 \newcommand{\gap}[1]{$#1$}
 
-\title{\vspace{-8mm}\Large\bfseries Mixing What Was Learned Offline with What Is Learned Online:\\A Hybrid Context-Mixing Lossless Photo Codec\\with Bit-Exact Floating-Point Decoding}
-\author{Saksham\\[1pt]\normalsize The Truepix project}
-\date{December 2026 \quad(preliminary draft)}
+\title{Mixing What Was Learned Offline with What Is Learned Online:\texorpdfstring{\\}{ }A Hybrid Context-Mixing Lossless Photo Codec\texorpdfstring{\\}{ }with Bit-Exact Floating-Point Decoding}
+\shorttitle{Truepix: a hybrid context-mixing lossless photo codec}
+\author{Saksham}
+\affiliation{The Truepix project}
+\links{Code: \href{https://github.com/1sakshm/truepix}{\nolinkurl{github.com/1sakshm/truepix}}\quad\textperiodcentered\quad Site: \href{https://truepix.pages.dev}{\nolinkurl{truepix.pages.dev}}}
+\date{December 2026}
 
 \begin{document}
-\newcommand{\frontmatter}{%
-\maketitle
-\vspace{-7mm}
-\begin{center}
-\begin{minipage}{0.9\textwidth}
-\small
-\textbf{Abstract.}
-The smallest lossless photo files still come from context-mixing compressors such as paq8px and cmix, which learn everything while they code. Learned codecs instead train large networks offline. We describe Truepix, a codec that does both. Its core mixes online least squares, hashed counters and small networks trained while coding. A fixed network trained offline on photos adds its discretised logistic mixture as six further mixer inputs, and the online networks start from weights learned by coding training photos in a chain. All arithmetic is IEEE~754 floating point with fixed summation order, no fused multiply-add and our own $\exp$ and $\log$, so a file decodes exactly on any build that follows these rules. On 32 DIV2K development crops, Truepix was \baseGreyGap\% (grey) and \baseColourGap\% (colour) larger than paq8px~v218 at \texttt{-8} on 16 December. With the offline network, the current build's files are \devFullGreySave\% (grey) and \devFullColourSave\% (colour) smaller than paq8px's in total, and smaller on all 16 grey and \devFullColourWins\ of 16 colour crops. Every file decoded exactly. These crops were used for tuning, so this is a development-set result that still needs confirmation on the validation and locked sets. Pretrained online networks saved a further \niGreyGain\% and \niColourGain\% on subsets in an earlier layout and are not yet in the measured build. \textbf{Status: \resultstatus.}
-\end{minipage}
-\end{center}
-\vspace{4mm}
-}
-\twocolumn[\frontmatter]
+\tpmaketitle{%
+The smallest lossless photo files still come from context-mixing compressors such as paq8px and cmix, which learn everything while they code. Learned codecs instead train large networks offline. We describe Truepix, a codec that does both. Its core mixes online least squares, hashed counters and small networks trained while coding. A fixed network trained offline on photos adds its discretised logistic mixture as six further mixer inputs, and the online networks start from weights learned by coding training photos in a chain. All arithmetic is IEEE~754 floating point with fixed summation order, no fused multiply-add and our own $\exp$ and $\log$, so a file decodes exactly on any build that follows these rules. On 32 DIV2K development crops, Truepix was \baseGreyGap\% (grey) and \baseColourGap\% (colour) larger than paq8px~v218 at \texttt{-8} on 16 December. With the offline network, the current build's files are \devFullGreySave\% (grey) and \devFullColourSave\% (colour) smaller than paq8px's in total, and smaller on all 16 grey and \devFullColourWins\ of 16 colour crops. Every file decoded exactly. These crops were used for tuning, so this is a development-set result; held-out photos, paq8px's \texttt{-9L} setting and cmix are left for future work. Pretrained online networks saved a further \niGreyGain\% and \niColourGain\% on subsets in an earlier layout and are not yet in the measured build.}
 
 \section{Introduction}
 
@@ -75,7 +27,7 @@ There are two routes to small lossless photo files. Context-mixing (CM) compress
 
 Truepix began as a predictive CM codec~\cite{truepixnov}. In November it was \novJxlLo--\novJxlHi\% smaller than JPEG~XL~\cite{jpegxl} at effort~10 on three held-out DIV2K sets, while paq8px was \novPaqGrey\% (grey) and \novPaqColour\% (colour) smaller on its tuning crops. This paper describes how that gap was closed over \nCommits\ commits between 16 and 19 December 2026. Most of the gain came from three kinds of learning added to an online CM core: small networks trained while coding, starting values learned from photos, and a network trained offline on a GPU.
 
-\paragraph{Status of the results.} The work is in progress. On our 32 development crops, the current build's files are \devFullGreySave\% (grey) and \devFullColourSave\% (colour) smaller in total than those of paq8px~v218 at \texttt{-8}, and smaller on all 16 grey and \devFullColourWins\ of 16 colour crops. Those crops were used to tune every change, so the result is a development-set one. paq8px at its LSTM setting \texttt{-8L} is \paqEightLGreyVsTP\% and \paqEightLColourVsTP\% larger than the current build on the same crops. The validation and locked sets, LPCB, paq8px \texttt{-9L} and cmix are still pending (marked \pending{} in the text). We do not claim that Truepix is the strongest photo compressor, or that it beats cmix.
+\paragraph{Scope of the results.} On our 32 development crops, the current build's files are \devFullGreySave\% (grey) and \devFullColourSave\% (colour) smaller in total than those of paq8px~v218 at \texttt{-8}, and smaller on all 16 grey and \devFullColourWins\ of 16 colour crops. Those crops were used to tune every change, so the result is a development-set one. paq8px at its LSTM setting \texttt{-8L} is \paqEightLGreyVsTP\% and \paqEightLColourVsTP\% larger than the current build on the same crops. We have not yet scored the current build on held-out photos or on LPCB, nor run paq8px \texttt{-9L} or cmix, so we do not claim that Truepix is the strongest photo compressor, or that it beats cmix.
 
 \paragraph{Contributions.}
 \begin{itemize}\setlength\itemsep{1pt}\setlength\parskip{0pt}
@@ -104,12 +56,11 @@ GraLIC 1.11 & \lpcbGralic & \lpcbPctGralic & \lpcbBpspGralic\\
 BMF \texttt{-s -q9} & \lpcbBmf & \lpcbPctBmf & \lpcbBpspBmf\\
 FLIF \texttt{-e100} & \lpcbFlif & \lpcbPctFlif & \lpcbBpspFlif\\
 cwebp lossless \texttt{-m6} & \lpcbWebp & \lpcbPctWebp & \lpcbBpspWebp\\
-Truepix (current build) & \lpcbTP & & \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Note that the LPCB entry for paq8px uses v216 at \texttt{-9L}, whereas all our development comparisons use v218 at \texttt{-8}. On the development crops \texttt{-8L} is only 0.07\% (grey) and 0.19\% (colour) smaller than \texttt{-8} (Table~\ref{tab:main}). Our \texttt{-9L} run, which needs 4.2~GB, is pending, so a dev result does not yet place Truepix against the LPCB leader.
+Note that the LPCB entry for paq8px uses v216 at \texttt{-9L}, whereas all our development comparisons use v218 at \texttt{-8}. On the development crops \texttt{-8L} is only 0.07\% (grey) and 0.19\% (colour) smaller than \texttt{-8} (Table~\ref{tab:main}). We did not run \texttt{-9L}, which needs 4.2~GB, so a dev result does not place Truepix against the LPCB leader.
 
 \paragraph{Predictive coding.} CALIC~\cite{calic} and JPEG-LS~\cite{jpegls} use context-modelled prediction errors. Adaptive least squares~\cite{edp} underlies TMW~\cite{tmw}, MRP~\cite{mrp} and Vanilc~\cite{vanilc}. FLIF~\cite{flif} and JPEG~XL~\cite{jpegxl} are practical standards.
 
@@ -126,7 +77,7 @@ Each sample is split into binary decisions around a rounded prediction $P$, the 
 \begin{figure*}[t]
 \centering
 \resizebox{0.92\textwidth}{!}{\input{fig-arch}}
-\caption{The hybrid codec. Every source of evidence becomes stretched probabilities for the current binary decision. Online parts (green, blue, grey) learn from each coded bit or sample. The offline network (red) is fixed.}
+\caption{The hybrid codec. Every source of evidence becomes stretched probabilities for the current binary decision. Online parts (sage, ochre, grey) learn from each coded bit or sample. The offline network (orange) is fixed.}
 \label{fig:arch}
 \end{figure*}
 
@@ -161,7 +112,7 @@ The core is the November codec~\cite{truepixnov}, since extended by the changes 
 
 A fresh mixer wastes many bytes learning weights that are much the same for every photo. \texttt{make\_prior.py} codes 16 DIV2K training photos (every 25th of 0001--0400, $800\times600$ centre crops) in two stages. The first stage averages the dense and final mixers' learned weights. The second codes the photos again from that start and averages every other mixer's weight sets per decision type, weighted by use, together with the blend weights, error scales and width factors. Values are stored as 16-bit integers over a power-of-two scale, so every build reads the same floats. This saved \priorDenseGrey\% (grey) and \priorDenseColour\% (colour) for the dense mixers, and a further \priorRestGrey\% and \priorRestColour\% for the rest (Appendix~\ref{app:log}). The table must be regenerated whenever the mixer inputs change, and the build refuses to compile if it is stale.
 
-\paragraph{Pretrained online networks.} The online networks also began from random weights in every file. \texttt{train\_nets.py} codes \niCrops\ DIV2K training crops one after another with a training build, each starting from the networks that the previous crop ended with, and writes the final weights and running mean squares of every plane's networks (\niValues\ values per plane, a \niSize\,MB header) as float bit patterns. Release builds start from them, and grey images use the first plane's. On the first 6 grey and 6 colour development crops this saved \niGreyGain\% and \niColourGain\% (\niGreyFrom\ $\rightarrow$ \niGreyTo\ and \niColourFrom\ $\rightarrow$ \niColourTo\ bytes), smaller on \niWins\ of 12. The release build writes the same bytes as the training build started from the same state, and decodes exactly. The networks' inputs changed afterwards, so this prior has to be retrained for the current layout, and the measured current build (\S\ref{sec:results}) does not use it.
+\paragraph{Pretrained online networks.} The online networks also began from random weights in every file. \texttt{train\_nets.py} codes \niCrops\ DIV2K training crops one after another with a training build, each starting from the networks that the previous crop ended with, and writes the final weights and running mean squares of every plane's networks (\niValues\ values per plane, a \niSize\,MB header) as float bit patterns. Release builds start from them, and grey images use the first plane's. On the first 6 grey and 6 colour development crops this saved \niGreyGain\% and \niColourGain\% (\niGreyFrom\ $\rightarrow$ \niGreyTo\ and \niColourFrom\ $\rightarrow$ \niColourTo\ bytes), smaller on \niWins\ of 12. The release build writes the same bytes as the training build started from the same state, and decodes exactly. The networks' inputs changed afterwards, so this prior has to be retrained for the current layout, and the measured current build (\S\ref{sec:results}) does not use it. A stale header makes the codec stop with an error rather than mis-decode, so the old one was removed from the source: a default build is now the measured build, and reproduces its file sizes byte for byte (checked on \texttt{0832.pgm}, \devFullCheckBytes\ bytes).
 
 \subsection{The offline network}
 \label{sec:offline}
@@ -217,16 +168,16 @@ Encoder and decoder must compute the same probabilities to the last bit. IEEE~75
 \item \textbf{Weights as bits.} Offline-network weights and online-network starting weights are stored as float32 bit patterns, and mixer priors as integers over a power-of-two scale. No build parses decimal floats.
 \item \textbf{No contraction or excess precision.} Builds use \texttt{-ffp-contract=off}. The source refuses \texttt{-ffast-math} and $\texttt{FLT\_EVAL\_METHOD}\neq0$.
 \end{enumerate}
-Timing cannot affect the output, because each plane reads earlier planes only at positions they have already published. For the last fully measured build (combined3), a Windows/MinGW build reproduced the Linux totals exactly (\cThreeGrey\ and \cThreeColour\ bytes, all files decoded), and on two crops a Clang build without AVX2 wrote identical files and decoded the GCC files exactly. All 32 development files of the current build decoded exactly in the full run, and its cross-build check is \curXbuild.
+Timing cannot affect the output, because each plane reads earlier planes only at positions they have already published. For the last fully measured build (combined3), a Windows/MinGW build reproduced the Linux totals exactly (\cThreeGrey\ and \cThreeColour\ bytes, all files decoded), and on two crops a Clang build without AVX2 wrote identical files and decoded the GCC files exactly. All 32 development files of the current build decoded exactly in the full run.
 
 \section{Experimental setup}
 \label{sec:setup}
 
-\paragraph{Data and protocol.} \emph{Dev}: 16 colour and 16 grey $800\times600$ centre crops of DIV2K~\cite{div2k} validation images 0825--0840, the grey crop being the green channel (\devPixels\ pixels per group). Every design decision in this paper was taken on dev, so dev results are optimistic. Quick checks encoded the first 4 or 6 crops of each group, or all crops without decoding. Milestones were confirmed by full runs with decoding. \emph{Val}: DIV2K 0801--0824 at full size, seen in earlier work. It is used to check that crop gains hold on whole photos, never for tuning. \emph{Locked}: DIV2K 0889--0900, checksummed and never opened, to be scored once by a frozen build. \emph{Training}: DIV2K training images only, for all learned values. The scripts assert that no image numbered 0801--0900 is used.
+\paragraph{Data and protocol.} \emph{Dev}: 16 colour and 16 grey $800\times600$ centre crops of DIV2K~\cite{div2k} validation images 0825--0840, the grey crop being the green channel (\devPixels\ pixels per group). Every design decision in this paper was taken on dev, so dev results are optimistic. Quick checks encoded the first 4 or 6 crops of each group, or all crops without decoding. Milestones were confirmed by full runs with decoding. \emph{Val}: DIV2K 0801--0824 at full size, seen in earlier work. It is used to check that crop gains hold on whole photos, never for tuning. \emph{Locked}: DIV2K 0889--0900, checksummed and never opened, held back for a final frozen build. \emph{Training}: DIV2K training images only, for all learned values. The scripts assert that no image numbered 0801--0900 is used.
 
-\paragraph{Rivals.} paq8px v218, pinned to its git commit, at \texttt{-8} and \texttt{-8L}. The \texttt{-9L} setting and cmix (also pinned to a commit) are in the benchmark script, but have not been run (\pending{}). The baseline comparison used JPEG~XL~0.11.1 at effort~10; the final comparison (Table~\ref{tab:codecs}) uses JPEG~XL~0.13 and 22 more codecs. All Truepix results in full runs were decoded and compared with the original.
+\paragraph{Rivals.} paq8px v218, pinned to its git commit, at \texttt{-8} and \texttt{-8L}. The \texttt{-9L} setting and cmix (also pinned to a commit) are in the benchmark script, but have not been run. The baseline comparison used JPEG~XL~0.11.1 at effort~10; the final comparison (Table~\ref{tab:codecs}) uses JPEG~XL~0.13 and 22 more codecs. All Truepix results in full runs were decoded and compared with the original.
 
-\paragraph{Hardware.} Full development runs up to combined3 used the benchmark script on Linux, and combined3 was reproduced under Windows. The current build's full run used the same script on the Windows laptop. There, paq8px \texttt{-8} was re-run on all 32 crops. Both machines gave identical totals (\paqGrey\ and \paqColour\ bytes). Later experiments ran on an AMD Ryzen~7 5800HS laptop, alongside other jobs, so timings are indicative. Offline training used its RTX~3050 Laptop GPU.
+\paragraph{Hardware.} Full development runs up to combined3 used the benchmark script on Linux, and combined3 was reproduced under Windows. The current build's full run used the same script on the Windows laptop. There, paq8px \texttt{-8} was re-run on all 32 crops. Both machines gave identical totals (\paqGrey\ and \paqColour\ bytes). Later experiments ran on an AMD Ryzen~7 5800HS laptop, mostly alongside other jobs, so their timings are indicative; \S\ref{sec:cost} gives timings taken on the idle laptop. Offline training used its RTX~3050 Laptop GPU.
 
 \paragraph{Gap.} We report $100\,(T/Q-1)$, where $T$ and $Q$ are the Truepix and paq8px totals: positive means Truepix is larger. Some commit messages used $100\,(1-Q/T)$, which differs in the second decimal.
 
@@ -250,8 +201,6 @@ Codec & Commit & Bytes & bpp & Gap (\%) & Bytes & bpsp & Gap (\%)\\
 \midrule
 paq8px v218 \texttt{-8} & 397df347 & \paqGrey & \paqGreyBpp & -- & \paqColour & \paqColourBpsp & --\\
 paq8px v218 \texttt{-8L} & 397df347 & \paqEightLGrey & \paqEightLGreyBpp & -- & \paqEightLColour & \paqEightLColourBpsp & --\\
-paq8px v218 \texttt{-9L} & & \paqNineLGrey & & & \paqNineLColour & &\\
-cmix & & \cmixDevGrey & & & \cmixDevColour & &\\
 JPEG XL 0.13, e10 & & \jxlDevGrey & \jxlDevGreyBpp & -- & \jxlDevColour & \jxlDevColourBpsp & --\\
 \midrule
 Truepix baseline & bdd0b40 & & & +\baseGreyGap & & & +\baseColourGap\\
@@ -293,14 +242,14 @@ Offline network (\texttt{base30}) & 4+4 & no & $-$\offGreyGain & $-$\offColourGa
 
 \subsection{Against every codec we could run}
 
-Table~\ref{tab:codecs} adds 23 other codecs, run on the same laptop with the harness in \texttt{benchmarks/codecs.py}: specialist image codecs (BMF, EMMA, GraLIC, MRP, NBLI, LEA and others), the standard formats (JPEG~XL~0.13, WebP~1.6, AVIF, JPEG~2000, JPEG-LS, PNG via oxipng, QOI) and general-purpose compressors. Each file was coded on its own, and every output except paq8px's was decoded and compared with the original. The current build is the smallest in both groups. paq8px at \texttt{-8L} is \paqEightLGreyVsTP\% (grey) and \paqEightLColourVsTP\% (colour) larger, so its LSTM model gains only 0.07\% and 0.19\% over \texttt{-8} on these crops. The best non-CM codec, BMF at \texttt{-s}, is 3.39\% and 6.44\% larger, and JPEG~XL at effort~10 is 8.01\% and 12.35\% larger. GraLIC~1.11's grey mode decoded 5 of the 16 grey crops wrongly, so its grey size is shown in brackets and not ranked.
+Table~\ref{tab:codecs} adds 23 other codecs, run on the same laptop with the harness in \texttt{benchmarks/codecs.py}: specialist image codecs (BMF, EMMA, GraLIC, MRP, NBLI, LEA and others), the standard formats (JPEG~XL~0.13, WebP~1.6, AVIF, JPEG~2000, JPEG-LS, PNG via oxipng, QOI) and general-purpose compressors. Each file was coded on its own, and every output except paq8px \texttt{-8L}'s was decoded and compared with the original. The current build is the smallest in both groups. paq8px at \texttt{-8L} is \paqEightLGreyVsTP\% (grey) and \paqEightLColourVsTP\% (colour) larger, so its LSTM model gains only 0.07\% and 0.19\% over \texttt{-8} on these crops. The best non-CM codec, BMF at \texttt{-s}, is 3.39\% and 6.44\% larger, and JPEG~XL at effort~10 is 8.01\% and 12.35\% larger. GraLIC~1.11's grey mode decoded 5 of the 16 grey crops wrongly, so its grey size is shown in brackets and not ranked.
 
-\begin{table}[t]
-\centering\scriptsize
-\caption{The current build against 25 other codec settings on the development crops. vs TP: larger than Truepix by this \%. Encoding time is for colour, or grey for grey-only codecs, in seconds per megapixel on a Ryzen~7 5800HS; Truepix uses up to three threads on colour, most others one. paq8px was not decoded. Development-set results, not held out.}
+\begin{table*}[t]
+\centering\small
+\caption{The current build against 25 other codec settings on the development crops. vs TP: larger than Truepix by this \%. Encoding time is for colour, or grey for grey-only codecs, in seconds per megapixel on a Ryzen~7 5800HS; Truepix uses up to three threads on colour, most others one. paq8px \texttt{-8} was timed alone on the idle laptop, the rest while other jobs ran (\S\ref{sec:cost}); \texttt{-8L} was not decoded. Development-set results, not held out.}
 \label{tab:codecs}
-\resizebox{\columnwidth}{!}{\input{codecs}}
-\end{table}
+\input{codecs}
+\end{table*}
 
 \subsection{Where the gains came from}
 
@@ -341,40 +290,25 @@ wide384 & 4,3 & $2\times384$ & \swMacs & \swG & \swRGB & \swVsG & \swVsC\\
 \begin{figure}[t]
 \centering
 \input{fig-offruns}
-\caption{Offline networks alone (blue) against combined3 (dashed) and paq8px \texttt{-8} (dotted) on the dev crops.}
+\caption{Offline networks alone (ochre) against combined3 (dashed) and paq8px \texttt{-8} (dotted) on the dev crops.}
 \label{fig:offruns}
 \end{figure}
 
-\subsection{Whole photos and other sets}
+\subsection{Whole photos}
+\label{sec:val}
 
-All entries in Table~\ref{tab:sets} for the current build are pending. As context, on val (Set~A) the November paper's codec totalled \valOldPaper\ bytes. The pre-network build of 17~December totalled \valKeep\ bytes when it kept the smaller of one tile and four, which is \valKeepGain\% smaller than always using four tiles. That build was smaller with one tile on \valOneWins\ of 24 photos. At the baseline, JPEG~XL at effort~10 was \baseValJxl\% larger than Truepix on val, and Truepix was smaller on \baseValWins\ of 24 photos.
-
-\begin{table}[t]
-\centering\footnotesize
-\caption{Whole photos with the current build: validation (DIV2K 0801--0824, seen in earlier work), locked set (0889--0900, scored once) and LPCB. Bytes; gap in \%; wins of Truepix over paq8px \texttt{-8}.}
-\label{tab:sets}
-\setlength{\tabcolsep}{2.5pt}
-\begin{tabular}{@{}lllll@{}}
-\toprule
-Set & Truepix & paq8px & Gap & Wins\\
-\midrule
-Val (24) & \valTP & \valPaq & \valGap & \valWins\\
-Locked (12) & \lockTP & \lockPaq & \lockGap & \lockWins\\
-LPCB & \lpcbTP & {\scriptsize\lpcbPaqNew}$^\dagger$ & \lpcbGap & --\\
-\bottomrule
-\end{tabular}
-\\[2pt]{\scriptsize $^\dagger$paq8px v216 \texttt{-9L} from the official table~\cite{lpcbsite}, not v218 \texttt{-8}.}
-\end{table}
+The current build has been measured on the development crops only. Earlier builds were also run on the 24 full-size validation photos (DIV2K 0801--0824, never used for tuning). On them the November paper's codec totalled \valOldPaper\ bytes. The pre-network build of 17~December totalled \valKeep\ bytes when it kept the smaller of one tile and four, which is \valKeepGain\% smaller than always using four tiles. That build was smaller with one tile on \valOneWins\ of 24 photos. At the baseline, JPEG~XL at effort~10 was \baseValJxl\% larger than Truepix on val, and Truepix was smaller on \baseValWins\ of 24 photos.
 
 \subsection{Context: cmix and learned codecs}
 
-We have not run cmix (\pending{}). Our only evidence is indirect: on LPCB, paq8px~v216 at \texttt{-9L} was \lpcbNewVsCmix\% smaller than cmix~v16~\cite{lpcbsite}, and v206 was \lpcbOldVsCmix\% smaller~\cite{lpcb}. If that ordering held on our crops, Truepix's development-set lead over paq8px~v218 \texttt{-8} would suggest it is also at or below cmix~v16. That is an inference, not a measurement. That inference fails if a newer cmix is stronger, if v218 at \texttt{-8} is weaker than v216 at \texttt{-9L}, or if the crops behave differently from LPCB.
+We have not run cmix. Our only evidence is indirect: on LPCB, paq8px~v216 at \texttt{-9L} was \lpcbNewVsCmix\% smaller than cmix~v16~\cite{lpcbsite}, and v206 was \lpcbOldVsCmix\% smaller~\cite{lpcb}. If that ordering held on our crops, Truepix's development-set lead over paq8px~v218 \texttt{-8} would suggest it is also at or below cmix~v16. That is an inference, not a measurement. That inference fails if a newer cmix is stronger, if v218 at \texttt{-8} is weaker than v216 at \texttt{-9L}, or if the crops behave differently from LPCB.
 
-Learned codecs on DIV2K have been reported at the following rates in bits per sample: JPEG~XL \litJxl, iVPF \litIvpf, iFlow \litIflow, DLPR \litDlpr\ and an LLM with a BPG prompt \litLlm~\cite[Table~1]{llmbpg}. These numbers are \emph{not comparable} with ours. Our crops are a central $800\times600$ region of 16 images, not the full set, and the encoder settings differ. On our crops, combined3 costs \cThreeColourBpsp\ bpsp and JPEG~XL at effort~10 about \jxlDevColourBpspApprox. Relative to JPEG~XL, the LLM method's reported \litLlmVsJxl\% saving exceeds our roughly \cThreeVsJxlColour\%, at a much higher computational cost. A direct comparison on one protocol is future work.
+Learned codecs on DIV2K have been reported at the following rates in bits per sample: JPEG~XL \litJxl, iVPF \litIvpf, iFlow \litIflow, DLPR \litDlpr\ and an LLM with a BPG prompt \litLlm~\cite[Table~1]{llmbpg}. These numbers are \emph{not comparable} with ours. Our crops are a central $800\times600$ region of 16 images, not the full set, and the encoder settings differ. On our crops the current build costs \devFullColourBpsp\ bpsp and JPEG~XL~0.13 at effort~10 \jxlDevColourBpsp, so Truepix is \curVsJxlColour\% smaller than JPEG~XL; on the full set, the LLM method reports \litLlmVsJxl\% smaller than JPEG~XL. If the ratio to JPEG~XL carried over from crops to full images, which is untested, Truepix would sit near \curFullEstimate\ bpsp on the full set: below iFlow and DLPR, above the LLM method. That method also costs far more computation. A direct comparison on one protocol is future work.
 
 \subsection{Cost}
+\label{sec:cost}
 
-Truepix is symmetric, so decoding costs about the same as encoding. Combined3 encoded at about \cThreeEncGrey\ CPU seconds per megapixel for grey and \cThreeEncColour\ for colour, against paq8px's \paqEncGrey\ and \paqEncColour, on a lightly loaded machine. The online networks had raised CPU time about \nnCpu-fold. The offline network adds about \offTime\% to encoding. The current build was timed on the loaded laptop: \curEncGrey\ and \curDecGrey\ seconds per megapixel to encode and decode grey, and \curEncColour\ and \curDecColour\ for colour. On the same machine, paq8px \texttt{-8} took about \paqEncGreyHere\ seconds per megapixel to encode grey and \paqEncColourHere\ to encode colour, running one job at a time on a busy machine. Load varied during the runs, so these times are indicative only and not comparable with the figures above. Counter tables take $\nCtx\times2^{19}\times6$ bytes, about \ctxMB\,MB, per plane model. A one-tile colour photo therefore holds three such models, and a four-tile one twelve. The offline weights add \offParamMB\,MB (\offParams\ floats). Peak memory of the current build is \curMem.
+Truepix is symmetric, so decoding costs about the same as encoding. Combined3 encoded at about \cThreeEncGrey\ CPU seconds per megapixel for grey and \cThreeEncColour\ for colour, against paq8px's \paqEncGrey\ and \paqEncColour, on a lightly loaded machine. The online networks had raised CPU time about \nnCpu-fold. The offline network adds about \offTime\% to encoding. Each codec was then timed alone on the idle laptop. The current build took \curEncGreyIdle\ and \curDecGreyIdle\ seconds per megapixel to encode and decode grey, and \curEncColourIdle\ and \curDecColourIdle\ for colour (four crops of each, all decoded exactly), close to its full run under load (\curEncGrey\ and \curDecGrey; \curEncColour\ and \curDecColour). paq8px \texttt{-8} took \paqEncGreyIdle\ and \paqDecGreyIdle\ for grey and \paqEncColourIdle\ and \paqDecColourIdle\ for colour over all 32 crops, so it decodes at the speed it encodes. paq8px is therefore about twice as fast as Truepix on grey. On colour Truepix is about 2.3 times as fast in wall-clock time, because it codes the three planes on three threads and paq8px uses one. We did not measure CPU time, but with up to three busy threads Truepix is unlikely to use less CPU than paq8px on colour. Our earlier paq8px timings on the busy laptop (\paqEncGreyHere\ and \paqEncColourHere\ seconds per megapixel) were inflated by other jobs and should not be used. Times for the other codecs in Table~\ref{tab:codecs}, and for paq8px \texttt{-8L}, were taken while other jobs ran. Counter tables take $\nCtx\times2^{19}\times6$ bytes, about \ctxMB\,MB, per plane model. A one-tile colour photo therefore holds three such models, and a four-tile one twelve. The offline weights add \offParamMB\,MB (\offParams\ floats).
 
 \section{What did not work}
 \label{sec:negative}
@@ -410,11 +344,11 @@ lossQ as a counter context & \lqCtxGrey & \lqCtxColour\\
 
 \section{Limitations and threats to validity}
 
-\paragraph{Tuned on dev.} Every change in the \nCommits\ commits was accepted or rejected on the dev crops, and many gains are a few hundredths of a percent. Model selection on 32 crops overfits them to some degree, so the dev gap overstates the held-out gap by an unknown amount. Val and the locked set exist to measure this, and are pending.
+\paragraph{Tuned on dev.} Every change in the \nCommits\ commits was accepted or rejected on the dev crops, and many gains are a few hundredths of a percent. Model selection on 32 crops overfits them to some degree, so the dev gap overstates the held-out gap by an unknown amount. Scoring the current build on the validation photos and the locked set, which played no part in tuning, would measure this; that is future work.
 
 \paragraph{Subsets and priors.} The offline network has now been measured on all development crops, with decoding. The pretrained online networks were measured only on 6+6 crops, by encoding, in an earlier layout. Their gain in the current build is unknown.
 
-\paragraph{Rival settings.} paq8px was run at \texttt{-8} and \texttt{-8L}, and its output was not decoded. Its \texttt{-9L} setting may be stronger, and it is the setting behind the LPCB lead. cmix was not measured. LPCB uses other photos, many larger than our crops.
+\paragraph{Rival settings.} paq8px was run at \texttt{-8} and \texttt{-8L}. Its \texttt{-8} files were decoded and matched the originals byte for byte on all 32 crops; the \texttt{-8L} files were not decoded. Its \texttt{-9L} setting may be stronger, and it is the setting behind the LPCB lead. cmix was not measured. LPCB uses other photos, many larger than our crops.
 
 \paragraph{Training data.} The offline network was trained on DIV2K training photos and scored on DIV2K validation crops: the same source, camera mix and processing. On other photo collections, including LPCB, its gain may be smaller.
 
@@ -424,9 +358,14 @@ lossQ as a counter context & \lqCtxGrey & \lqCtxColour\\
 
 \section{Conclusion}
 
-Logistic mixing lets a CM codec take evidence from anywhere. Here that evidence included small networks learning online, starting points learned from photos, and a network trained offline on a GPU, which enters only as six more stretched probabilities. With all arithmetic in carefully ordered IEEE~754 floating point, the hybrid still decodes exactly. In about \devHours\ hours of development the gap to paq8px~v218 on our development crops fell from \baseGreyGap\% and \baseColourGap\% to \cThreeGreyGap\% and \cThreeColourGap\%. With the offline network, the current build is \devFullGreySave\% and \devFullColourSave\% smaller than paq8px~v218 \texttt{-8} on those crops, and smaller on 16 of 16 grey and \devFullColourWins\ of 16 colour crops. Whether this holds on photos that played no part in development, against paq8px's stronger settings and against cmix, depends on the pending validation, locked, LPCB and cmix results.
+Logistic mixing lets a CM codec take evidence from anywhere. Here that evidence included small networks learning online, starting points learned from photos, and a network trained offline on a GPU, which enters only as six more stretched probabilities. With all arithmetic in carefully ordered IEEE~754 floating point, the hybrid still decodes exactly. In about \devHours\ hours of development the gap to paq8px~v218 on our development crops fell from \baseGreyGap\% and \baseColourGap\% to \cThreeGreyGap\% and \cThreeColourGap\%. With the offline network, the current build is \devFullGreySave\% and \devFullColourSave\% smaller than paq8px~v218 \texttt{-8} on those crops, and smaller on 16 of 16 grey and \devFullColourWins\ of 16 colour crops. Whether this holds on photos that played no part in development, against paq8px's stronger settings and against cmix, is the next thing to measure.
 
 \paragraph{Reproducibility.} Code, scripts and every quoted measurement are in the repository: the commit messages on the development branch (Appendix~\ref{app:log}), the benchmark logs, and the offline-network runs. Every number in this paper is defined in \texttt{paper/hybrid/numbers.tex}, with its source.
+
+\section*{Acknowledgements and use of AI tools}
+Large parts of the code, the experiments and this manuscript were drafted with the help of an AI coding assistant (Claude, by Anthropic), working under the author's direction. The author checked the results and takes full responsibility for the work.
+
+\paragraph{Data.} DIV2K~\cite{div2k} is used under its terms, which allow academic research only. The trained network weights are therefore released for research use.
 
 \small
 \bibliographystyle{unsrt}
