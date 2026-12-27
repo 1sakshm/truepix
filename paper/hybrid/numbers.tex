@@ -26,7 +26,7 @@
 \newif\ifdevfull \devfulltrue                  % true once the full 32-crop dev run of the current build is in
 
 % ---------------------------------------------------------------- status line used in the abstract
-\newcommand{\resultstatus}{Development-set results only: the pretrained online networks in the new layout, paq8px \texttt{-9L}, the validation and locked sets, LPCB and cmix are pending}
+\newcommand{\resultstatus}{the development crops were used for tuning; the validation photos were not, and are reported separately (\S\ref{sec:val}); the pretrained online networks in the new layout, paq8px \texttt{-9L}, the locked set, LPCB and cmix are pending}
 
 % ============================================================================
 % PENDING -- results not yet measured. Replace each \pending{...}.
@@ -58,11 +58,17 @@
 \newcommand{\jxlDevColour}{8{,}483{,}209}
 \newcommand{\jxlDevGreyBpp}{4.159}
 \newcommand{\jxlDevColourBpsp}{2.946}
-% Validation (DIV2K 0801-0824, full size, seen before; checking only).
-\newcommand{\valTP}{\pending{val Truepix bytes}}
-\newcommand{\valPaq}{\pending{val paq8px bytes}}
-\newcommand{\valGap}{\pending{val gap}}
-\newcommand{\valWins}{\pending{val wins}}
+% Validation (DIV2K 0801-0824, full size, colour, seen before; never used for tuning).
+% Truepix Max (current build) against paq8px v218 -8, all 24 photos, with decoding.
+\newcommand{\valTPBytes}{\pending{val Truepix bytes}}    % e.g. 64{,}123{,}456
+\newcommand{\valPaqBytes}{\pending{val paq8px bytes}}
+\newcommand{\valTPBpsp}{\pending{val Truepix bpsp}}      % bits per sample, e.g. 2.912
+\newcommand{\valPaqBpsp}{\pending{val paq8px bpsp}}
+\newcommand{\valGap}{\pending{val gap}}                  % (TP/paq - 1) x 100, signed, e.g. $-$0.52
+\newcommand{\valWins}{\pending{val wins}}                % photos (of 24) where Truepix < paq8px -8
+\newcommand{\valExact}{\pending{val decode check}}       % e.g. all 24 files decoded exactly
+\newcommand{\valTP}{\valTPBytes}                         % Table 7 uses these two
+\newcommand{\valPaq}{\valPaqBytes}
 \newcommand{\valJxlGain}{\pending{val JPEG XL e10 larger by}}
 % Locked set (DIV2K 0889-0900, never opened; scored once by a frozen build).
 \newcommand{\lockTP}{\pending{locked Truepix bytes}}
